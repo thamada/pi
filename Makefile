@@ -3,26 +3,10 @@ SHELL := /bin/bash
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 export PATH := $(ROOT)/bin:$(shell command -v npm >/dev/null 2>&1 && npm prefix -g)/bin:$(PATH)
 
-.PHONY: help deps detect-gpu build-server model models install-pi setup start-server stop-server status run clean distclean
+.PHONY: help deps detect-gpu build-server model models settings install-pi setup start-server stop-server status run clean distclean
 
 help:
-	@echo "Targets:"
-	@echo "  make setup              - deps + GPU + pinned llama-server + default model + Pi"
-	@echo "  make run                - start llama-server (ROCm) then launch Pi"
-	@echo "  make detect-gpu         - show AMD GPU info from amd-smi"
-	@echo "  make build-server       - HIP build of llama-server @ pinned tag (config/versions.env)"
-	@echo "  make models             - interactive TUI to pick default model (↑↓/Enter)"
-	@echo "  make models MODEL=<id>  - non-interactive select (+ download if missing)"
-	@echo "  make model              - download currently selected model weights"
-	@echo "  make install-pi         - install Pi coding agent + local provider config"
-	@echo "  make start-server       - start llama-server in background"
-	@echo "  make stop-server        - stop llama-server"
-	@echo "  make status             - health / GPU / process / pin / model status"
-	@echo "  make clean              - stop server; remove bin/ vendor/ .run/ logs (keeps model)"
-	@echo "  make distclean          - clean + remove models and Pi local agent bins"
-	@echo ""
-	@echo "Model ids: see config/models.json (qwen3.5-9b, qwen4-35b, ...)"
-	@echo "llama.cpp pin: config/versions.env"
+	@$(ROOT)/scripts/make-help.sh
 
 deps:
 	@command -v cmake >/dev/null || { \
@@ -60,6 +44,9 @@ models:
 	  python3 $(ROOT)/scripts/pi_models.py; \
 	fi
 
+settings:
+	@python3 $(ROOT)/scripts/pi_settings.py
+
 install-pi: deps
 	@$(ROOT)/scripts/install-pi.sh
 
@@ -74,6 +61,7 @@ stop-server:
 	@$(ROOT)/scripts/stop-llama-server.sh
 
 status:
+	@echo "== settings =="; python3 $(ROOT)/scripts/pi_settings.py --show
 	@echo "== GPU =="; $(ROOT)/scripts/detect-gpu.sh || true
 	@echo "== llama.cpp pin =="; \
 	  if [[ -f $(ROOT)/config/versions.env ]]; then . $(ROOT)/config/versions.env; echo "pinned: $${LLAMA_CPP_TAG}"; else echo "pinned: (missing)"; fi; \

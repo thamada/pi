@@ -1,0 +1,9 @@
+{
+  "locale": "ja",
+  "default_model": "gemma4-e4b",
+  "llama_host": "127.0.0.1",
+  "llama_port": 9931,
+  "llama_ctx": 16384,
+  "llama_ngl": 99,
+  "pi_theme": "light"
+}

@@ -8,7 +8,7 @@
 
 - ROCm 対応 AMD GPU（`hipconfig`, `amd-smi`）
 - `cmake`, `build-essential`, `nodejs`, `npm`
-- Python 3（`make models` 用。標準ライブラリの `curses`）
+- Python 3（`make models` / `make settings` 用。標準ライブラリの `curses`）
 
 ## クイックスタート
 
@@ -20,14 +20,26 @@ make run     # llama-server 起動後に Pi を起動
 | 項目 | 既定値 |
 | --- | --- |
 | エンドポイント | `http://127.0.0.1:9931` |
-| モデル | `qwen3.5-9b`（`Qwen3.5-9B-Q4_K_M.gguf`） |
+| モデル | `gemma4-e4b`（`gemma-4-E4B-it-Q4_K_M.gguf`） |
 | llama.cpp ピン | `config/versions.env` の `b12977`（Qwen3.5 / Qwen4 対応） |
+
+## 設定
+
+```bash
+make settings   # TUI: ↑/↓ 移動、←/→ 値変更、r 初期化、Enter 保存
+# 非対話:
+python3 scripts/pi_settings.py --reset
+```
+
+`config/settings.json` を編集します（表示言語、既定モデル、host/port、ctx、ngl、Pi テーマ）。  
+`r` で工場出荷時の既定値に戻し（その後 Enter で保存）、`--reset` は即反映します。  
+`make help` の表示言語もここで選んだ `en` / `ja` に従います。
 
 ## モデル切替
 
 ```bash
-make models                        # 対話 TUI（↑/↓, Enter）。未取得時は DL 確認
-make models MODEL=gemma4-e4b       # 非対話で選択（未取得時は DL）
+make models                        # 対話 TUI（↑/↓/←/→, Enter）。未取得時は DL 確認
+make models MODEL=qwen3.5-9b       # 非対話で選択（未取得時は DL）
 make stop-server && make start-server   # 新しい重みでサーバを再読込
 ```
 
@@ -35,8 +47,8 @@ make stop-server && make start-server   # 新しい重みでサーバを再読�
 
 | ID | Alias | サイズ（目安） | 備考 |
 | --- | --- | --- | --- |
-| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | 既定。≤16GB VRAM 向け |
-| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | Gemma 4 E4B instruct。≤16GB VRAM 向け |
+| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | 既定。Gemma 4 E4B instruct。≤16GB VRAM 向け |
+| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | ≤16GB VRAM 向け |
 | `bonsai-8b` | `Bonsai-8B-Q1_0` | 1.1GiB | PrismML 1-bit。Q1_0 カーネルが必要 |
 | `qwen4-35b-iq1_s` | `Qwen4-35B-A3B-UD-IQ1_S` | 9.8GiB（+ lazy PLE） | ≤16GB VRAM 向け推奨 Qwen4 |
 | `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS` | 23.6GiB | 単一ファイルの軽量 quant。CPU+GPU offload |
@@ -46,7 +58,8 @@ make stop-server && make start-server   # 新しい重みでサーバを再読�
 
 | コマンド | 説明 |
 | --- | --- |
-| `make status` | GPU / ピン / モデル / サーバの状態 |
+| `make settings` | 設定 TUI（言語、モデル、host/port/ctx/ngl、テーマ） |
+| `make status` | 設定 / GPU / ピン / モデル / サーバの状態 |
 | `make build-server` | ピン留めタグで llama-server を再ビルド |
 | `make model` | 現在選択中モデルの重みをダウンロード |
 | `make models` / `make models MODEL=<id>` | 既定モデルを選択（TUI / 非対話） |

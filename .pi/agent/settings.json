@@ -1,6 +1,6 @@
 {
-  "theme": "dark",
+  "theme": "light",
   "defaultProvider": "local-llama",
-  "defaultModel": "Qwen3.5-9B-Q4_K_M",
+  "defaultModel": "gemma-4-E4B-it-Q4_K_M",
   "lastChangelogVersion": "1.8.0"
 }

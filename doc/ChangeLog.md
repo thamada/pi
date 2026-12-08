@@ -4,6 +4,27 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-09 00:46:54
+
+- `design.md` を現行実装に同期（設定セクション、`settings.env` 経由の実行時上書き、既定モデル `gemma4-e4b`、`status` / 管理対象パス）
+
+## 2026-12-09 00:46:36
+
+- 既定モデルを `gemma4-e4b` に変更し、`README.md` / `README_ja.md` / `design.md` / `pi_settings.py` の DEFAULTS を同期
+
+## 2026-12-09 00:35:24
+
+- `make settings` に初期化を追加（TUI の `r`、および `pi_settings.py --reset`）
+
+## 2026-12-09 00:32:35
+
+- `make settings` を追加（`scripts/pi_settings.py`）。↑↓で項目移動、←→で値変更
+- `config/settings.json` に locale / default model / host・port・ctx・ngl / Pi theme を保存
+- 保存時に `.run/settings.env` を書き出し、`scripts/lib.sh` が source して host/port/ctx/ngl を反映
+- `make help` を locale 連動（`scripts/make-help.sh`）
+- `make status` に settings 表示を追加
+- `make models` も ←→ で移動できるよう改善
+
 ## 2026-12-08 23:12:57
 
 - `make deps` の apt インストールを root / sudo 両対応に変更（uid 0 では sudo なし、非 root は sudo、どちらも無ければ失敗）

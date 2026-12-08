@@ -8,7 +8,7 @@ Run the Pi coding agent against a local AMD GPU (ROCm/HIP) `llama-server`.
 
 - AMD GPU with ROCm (`hipconfig`, `amd-smi`)
 - `cmake`, `build-essential`, `nodejs`, `npm`
-- Python 3 (stdlib `curses` for `make models`)
+- Python 3 (stdlib `curses` for `make models` / `make settings`)
 
 ## Quick start
 
@@ -20,14 +20,26 @@ make run     # start llama-server, then launch Pi
 | Item | Default |
 | --- | --- |
 | Endpoint | `http://127.0.0.1:9931` |
-| Model | `qwen3.5-9b` (`Qwen3.5-9B-Q4_K_M.gguf`) |
+| Model | `gemma4-e4b` (`gemma-4-E4B-it-Q4_K_M.gguf`) |
 | llama.cpp pin | `b12977` in `config/versions.env` (Qwen3.5 / Qwen4 capable) |
+
+## Settings
+
+```bash
+make settings   # TUI: ↑/↓ move, ←/→ change, r reset defaults, Enter save
+# or non-interactive:
+python3 scripts/pi_settings.py --reset
+```
+
+Edits `config/settings.json` (language, default model, host/port, ctx, ngl, Pi theme).  
+`r` restores factory defaults in the form (then Enter to save).  
+`make help` follows the selected display language (`en` / `ja`).
 
 ## Switch models
 
 ```bash
-make models                        # interactive TUI (↑/↓, Enter); prompts to download if missing
-make models MODEL=gemma4-e4b       # non-interactive select (+ download if missing)
+make models                        # interactive TUI (↑/↓/←/→, Enter); prompts to download if missing
+make models MODEL=qwen3.5-9b       # non-interactive select (+ download if missing)
 make stop-server && make start-server   # reload server with the new weights
 ```
 
@@ -35,8 +47,8 @@ Selection updates `config/models.json` (`default`), syncs `.run/model.env` and P
 
 | ID | Alias | Size (approx.) | Notes |
 | --- | --- | --- | --- |
-| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | Default; fits ≤16GB VRAM |
-| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | Gemma 4 E4B instruct; fits ≤16GB VRAM |
+| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | Default; Gemma 4 E4B instruct; fits ≤16GB VRAM |
+| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | Fits ≤16GB VRAM |
 | `bonsai-8b` | `Bonsai-8B-Q1_0` | 1.1GiB | PrismML 1-bit; needs Q1_0 kernels |
 | `qwen4-35b-iq1_s` | `Qwen4-35B-A3B-UD-IQ1_S` | 9.8GiB (+ lazy PLE) | Recommended Qwen4 for ≤16GB VRAM |
 | `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS` | 23.6GiB | Single-file lighter quant; CPU+GPU offload |
@@ -46,7 +58,8 @@ Selection updates `config/models.json` (`default`), syncs `.run/model.env` and P
 
 | Command | Description |
 | --- | --- |
-| `make status` | GPU / pin / model / server status |
+| `make settings` | Settings TUI (language, model, host/port/ctx/ngl, theme) |
+| `make status` | Settings / GPU / pin / model / server status |
 | `make build-server` | Rebuild llama-server at the pinned tag |
 | `make model` | Download weights for the currently selected model |
 | `make models` / `make models MODEL=<id>` | Pick default model (TUI / non-interactive) |

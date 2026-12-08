@@ -192,7 +192,7 @@ def curses_select(entries: list[dict[str, Any]], current_id: str) -> str | None:
         while True:
             stdscr.erase()
             height, width = stdscr.getmaxyx()
-            title = "Select default model  (↑/↓ move, Enter select, q quit)"
+            title = "Select default model  (↑/↓/←/→ move, Enter select, q quit)"
             stdscr.addnstr(0, 0, title, max(0, width - 1), curses.A_BOLD)
 
             for i, entry in enumerate(entries):
@@ -229,9 +229,9 @@ def curses_select(entries: list[dict[str, Any]], current_id: str) -> str | None:
             stdscr.refresh()
 
             key = stdscr.getch()
-            if key in (curses.KEY_UP, ord("k")):
+            if key in (curses.KEY_UP, curses.KEY_LEFT, ord("k"), ord("h")):
                 idx = (idx - 1) % len(entries)
-            elif key in (curses.KEY_DOWN, ord("j")):
+            elif key in (curses.KEY_DOWN, curses.KEY_RIGHT, ord("j"), ord("l")):
                 idx = (idx + 1) % len(entries)
             elif key in (curses.KEY_ENTER, 10, 13):
                 return entries[idx]["_key"]

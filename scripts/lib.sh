@@ -7,16 +7,24 @@ export ROOT_DIR
 
 MODELS_CATALOG="${MODELS_CATALOG:-${ROOT_DIR}/config/models.json}"
 VERSIONS_ENV="${VERSIONS_ENV:-${ROOT_DIR}/config/versions.env}"
+SETTINGS_JSON="${SETTINGS_JSON:-${ROOT_DIR}/config/settings.json}"
+SETTINGS_ENV_FILE="${SETTINGS_ENV_FILE:-${ROOT_DIR}/.run/settings.env}"
 MODEL_STATE_FILE="${MODEL_STATE_FILE:-${ROOT_DIR}/.run/model.env}"
 
 MODEL_DIR="${MODEL_DIR:-${ROOT_DIR}/models}"
+
+# Optional overrides from make settings (runtime env file).
+if [[ -f "${SETTINGS_ENV_FILE}" ]]; then
+  # shellcheck disable=SC1090
+  source "${SETTINGS_ENV_FILE}"
+fi
 
 LLAMA_HOST="${LLAMA_HOST:-127.0.0.1}"
 LLAMA_PORT="${LLAMA_PORT:-9931}"
 LLAMA_PID_FILE="${LLAMA_PID_FILE:-${ROOT_DIR}/.run/llama-server.pid}"
 LLAMA_LOG_FILE="${LLAMA_LOG_FILE:-${ROOT_DIR}/.run/llama-server.log}"
-
-export LLAMA_BASE_URL="${LLAMA_BASE_URL:-http://${LLAMA_HOST}:${LLAMA_PORT}}"
+LLAMA_BASE_URL="http://${LLAMA_HOST}:${LLAMA_PORT}"
+export LLAMA_HOST LLAMA_PORT LLAMA_BASE_URL
 
 log() { printf '[pi-setup] %s\n' "$*"; }
 die() { printf '[pi-setup] ERROR: %s\n' "$*" >&2; exit 1; }
