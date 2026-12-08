@@ -57,12 +57,26 @@
 | `run` | server 起動 → Pi 起動 |
 | `detect-gpu` / `build-server` / `model` / `install-pi` | 各ステップ単体 |
 | `start-server` / `stop-server` / `status` | サーバ運用 |
-| `clean` | サーバ停止 + ビルド成果物削除（モデルは残す） |
+| `clean` | サーバ停止後、`bin/` / `vendor/` / `.run/` / ログを削除（モデルは保持） |
+| `distclean` | `clean` + `models/` と Pi ローカル状態（`.pi/agent/bin` / sessions / auth 等）を削除 |
+
+## 成果物と git 管理
+
+ソースとして管理するのは設定とスクリプトのみ。生成物は `.gitignore` で除外する。
+
+| 種別 | パス |
+| --- | --- |
+| 管理する | `Makefile` / `scripts/` / `doc/` / `.pi/agent/models.json` / `settings.json` |
+| 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json}` |
+
+- `clean` 後の復旧: `make build-server`（モデルは残る）
+- `distclean` 後の復旧: `make setup`
 
 ## 主要パス
 
 ```
 Makefile
+.gitignore
 scripts/lib.sh
 scripts/detect-gpu.sh
 scripts/build-llama-server.sh
@@ -71,8 +85,8 @@ scripts/install-pi.sh
 scripts/start-llama-server.sh
 scripts/stop-llama-server.sh
 scripts/run-pi.sh
-bin/llama-server -> vendor/llama.cpp/build-rocm/bin/llama-server
-models/
-.run/{llama-server.pid,llama-server.log}
-.pi/agent/{models.json,settings.json}
+bin/llama-server -> vendor/llama.cpp/build-rocm/bin/llama-server   # 生成物
+models/                                                            # 生成物
+.run/{llama-server.pid,llama-server.log}                           # 実行時
+.pi/agent/{models.json,settings.json}                              # 設定（管理対象）
 ```

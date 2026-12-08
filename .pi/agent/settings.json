@@ -1,5 +1,6 @@
 {
   "theme": "dark",
   "defaultProvider": "local-llama",
-  "defaultModel": "Qwen3.5-9B-Q4_K_M"
+  "defaultModel": "Qwen3.5-9B-Q4_K_M",
+  "lastChangelogVersion": "1.8.0"
 }

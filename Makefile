@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 export PATH := $(ROOT)/bin:$(shell command -v npm >/dev/null 2>&1 && npm prefix -g)/bin:$(PATH)
 
-.PHONY: help deps detect-gpu build-server model install-pi setup start-server stop-server status run clean
+.PHONY: help deps detect-gpu build-server model install-pi setup start-server stop-server status run clean distclean
 
 help:
 	@echo "Targets:"
@@ -16,7 +16,8 @@ help:
 	@echo "  make start-server  - start llama-server in background"
 	@echo "  make stop-server   - stop llama-server"
 	@echo "  make status        - health / GPU / process status"
-	@echo "  make clean         - stop server and remove build artifacts (keeps model)"
+	@echo "  make clean         - stop server; remove bin/ vendor/ .run/ build logs (keeps model)"
+	@echo "  make distclean     - clean + remove downloaded models and Pi local agent bins"
 
 deps:
 	@command -v cmake >/dev/null || { echo "Installing build deps..."; sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake build-essential nodejs npm pkg-config; }
@@ -66,5 +67,11 @@ run: start-server
 	@$(ROOT)/scripts/run-pi.sh
 
 clean: stop-server
-	rm -rf $(ROOT)/vendor/llama.cpp/build-rocm $(ROOT)/bin/llama-server $(ROOT)/.run
-	@echo "Cleaned build artifacts (models retained)"
+	rm -rf $(ROOT)/bin $(ROOT)/vendor $(ROOT)/.run
+	@find $(ROOT) -maxdepth 2 -type f -name '*.log' -delete 2>/dev/null || true
+	@echo "Cleaned build artifacts (models retained). Rebuild with: make build-server"
+
+distclean: clean
+	rm -rf $(ROOT)/models $(ROOT)/.pi/agent/bin $(ROOT)/.pi/agent/sessions
+	rm -f $(ROOT)/.pi/agent/auth.json $(ROOT)/.pi/agent/models-store.json
+	@echo "Removed models and Pi local agent state. Full restore: make setup"

@@ -1,10 +1,13 @@
-/.run/
+# Build / runtime artifacts
 /bin/
-/models/*.gguf
-/models/*.partial
-/vendor/llama.cpp/
-node_modules/
+/.run/
+/vendor/
+/models/
 *.log
+node_modules/
+
+# Pi local state (not source)
+.pi/agent/bin/
 .pi/agent/sessions/
 .pi/agent/auth.json
 .pi/agent/models-store.json
