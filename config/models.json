@@ -1,5 +1,5 @@
 {
-  "default": "gemma4-e4b",
+  "default": "qwen3.5-9b",
   "models": {
     "qwen3.5-9b": {
       "id": "qwen3.5-9b",

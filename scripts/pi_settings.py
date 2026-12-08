@@ -37,7 +37,7 @@ PI_MODELS_PY = ROOT / "scripts" / "pi_models.py"
 
 DEFAULTS: dict[str, Any] = {
     "locale": "en",
-    "default_model": "gemma4-e4b",
+    "default_model": "qwen3.5-9b",
     "llama_host": "127.0.0.1",
     "llama_port": 9931,
     "llama_ctx": 16384,

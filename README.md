@@ -20,7 +20,7 @@ make run     # start llama-server, then launch Pi
 | Item | Default |
 | --- | --- |
 | Endpoint | `http://127.0.0.1:9931` |
-| Model | `gemma4-e4b` (`gemma-4-E4B-it-Q4_K_M.gguf`) |
+| Model | `qwen3.5-9b` (`Qwen3.5-9B-Q4_K_M.gguf`) |
 | llama.cpp pin | `b12977` in `config/versions.env` (Qwen3.5 / Qwen4 capable) |
 
 ## Settings
@@ -39,7 +39,7 @@ Edits `config/settings.json` (language, default model, host/port, ctx, ngl, Pi t
 
 ```bash
 make models                        # interactive TUI (↑/↓/←/→, Enter); prompts to download if missing
-make models MODEL=qwen3.5-9b       # non-interactive select (+ download if missing)
+make models MODEL=gemma4-e4b       # non-interactive select (+ download if missing)
 make stop-server && make start-server   # reload server with the new weights
 ```
 
@@ -47,8 +47,8 @@ Selection updates `config/models.json` (`default`), syncs `.run/model.env` and P
 
 | ID | Alias | Size (approx.) | Notes |
 | --- | --- | --- | --- |
-| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | Default; Gemma 4 E4B instruct; fits ≤16GB VRAM |
-| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | Fits ≤16GB VRAM |
+| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | Default; fits ≤16GB VRAM |
+| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | Gemma 4 E4B instruct; fits ≤16GB VRAM |
 | `bonsai-8b` | `Bonsai-8B-Q1_0` | 1.1GiB | PrismML 1-bit; needs Q1_0 kernels |
 | `qwen4-35b-iq1_s` | `Qwen4-35B-A3B-UD-IQ1_S` | 9.8GiB (+ lazy PLE) | Recommended Qwen4 for ≤16GB VRAM |
 | `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS` | 23.6GiB | Single-file lighter quant; CPU+GPU offload |
