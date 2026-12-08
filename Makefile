@@ -25,7 +25,19 @@ help:
 	@echo "llama.cpp pin: config/versions.env"
 
 deps:
-	@command -v cmake >/dev/null || { echo "Installing build deps..."; sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake build-essential nodejs npm pkg-config; }
+	@command -v cmake >/dev/null || { \
+	  echo "Installing build deps..."; \
+	  if [ "$$(id -u)" -eq 0 ]; then \
+	    SUDO=""; \
+	  elif command -v sudo >/dev/null; then \
+	    SUDO="sudo"; \
+	  else \
+	    echo "Need root or sudo to install cmake build-essential nodejs npm pkg-config"; \
+	    exit 1; \
+	  fi; \
+	  $$SUDO apt-get update -qq && \
+	  $$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake build-essential nodejs npm pkg-config; \
+	}
 	@command -v node >/dev/null || { echo "node missing"; exit 1; }
 	@command -v npm >/dev/null || { echo "npm missing"; exit 1; }
 	@command -v hipconfig >/dev/null || { echo "hipconfig missing (install ROCm)"; exit 1; }
