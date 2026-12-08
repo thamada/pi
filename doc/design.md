@@ -4,90 +4,69 @@
 
 ## 目的
 
-ローカル AMD GPU（ROCm/HIP）上で `llama-server` を動かし、Pi coding agent を `make run` 一発で起動できる環境を提供する。
+ローカル AMD GPU（ROCm/HIP）上で `llama-server` を動かし、Pi coding agent を `make run` 一発で起動できる環境を提供する。モデル切替と llama.cpp バージョン固定も Make から行う。
 
 ## 構成
 
 | コンポーネント | 役割 |
 | --- | --- |
 | `amd-smi` | AMD GPU 検出（製品名 / gfx / VRAM） |
-| `llama-server` | GGUF 推論サーバ（HIP ビルド、単一ターゲット） |
+| `llama-server` | GGUF 推論サーバ（HIP・ピン留めソースから最小ビルド） |
 | Pi (`@earendil-works/pi-coding-agent`) | コーディングエージェント TUI |
-| `Makefile` | セットアップ・起動の入口 |
-| `scripts/lib.sh` | 共通定数・ヘルパ（パス / health / GPU 検出） |
+| `config/versions.env` | llama.cpp タグ固定（既定 `b12977`） |
+| `config/models.json` | モデルカタログ |
+| `.run/model.env` | 選択中モデルの実行時状態 |
+| `Makefile` | セットアップ・起動・モデル切替の入口 |
 
 ## GPU / ビルド方針
 
-1. `scripts/detect-gpu.sh` が `amd-smi static --asic/--vram` から `GPU_TARGETS`（例: `gfx1200`）を取得する
-2. GPU 名に空白が含まれる場合に備え、検出結果は `shlex.quote` で出力し `eval` 安全にする
-3. gfx が取れないときは `rocminfo` でフォールバック
-4. `llama.cpp` は **HIP のみ**有効化し、**`--target llama-server` だけ**をビルドする
-5. CMake フラグ:
-   - `GGML_HIP=ON` / `GPU_TARGETS=<検出値>` 固定（全アーキ向けカーネルを避ける）
-   - `LLAMA_BUILD_TESTS=OFF` / `EXAMPLES=OFF` / `APP=OFF`
-   - `LLAMA_BUILD_TOOLS=ON` / `LLAMA_BUILD_SERVER=ON`  
-     （現行 llama.cpp では `llama-server` が `tools/` 配下のため TOOLS が必要。実ビルド対象は server のみ）
+1. `scripts/detect-gpu.sh` が `amd-smi` から `GPU_TARGETS` を取得（必要なら `rocminfo`）
+2. `config/versions.env` の `LLAMA_CPP_TAG`（既定 **b12977**）で clone/checkout  
+   - Qwen4 は **b12969+** 必須。b12977 は安定線（v1.1.1 相当）で Qwen3.5 / Qwen4 両対応
+3. 既存 `vendor/llama.cpp` がピンと違う場合は checkout し直し、`build-rocm` を消して再構成
+4. HIP のみ / `--target llama-server` のみ。`LLAMA_BUILD_TOOLS=ON` はターゲット存在のため必要
 
 ## モデル
 
-- 既定: `unsloth/Qwen3.5-9B-GGUF` の `Qwen3.5-9B-Q4_K_M.gguf`
-- 配置: `models/Qwen3.5-9B-Q4_K_M.gguf`
-- 上書き可能: `MODEL_REPO` / `MODEL_FILE` / `MODEL_PATH`
+カタログ: `config/models.json`
+
+| ID | ファイル | 備考 |
+| --- | --- | --- |
+| `qwen3.5-9b`（default） | `Qwen3.5-9B-Q4_K_M.gguf` | ≤16GB VRAM 向け |
+| `qwen4-35b-iq1_s` | Unsloth `UD-IQ1_S` 分割2本 | ≤16GB VRAM 推奨。重み約9.8GiB + PLE lazy-load |
+| `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS.gguf` | 単一ファイル軽量 quant（~23.6GiB） |
+| `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M.gguf` | 高品質（~37GiB）。16GB では非推奨寄り |
+
+切替:
+
+1. `make models` → `scripts/pi_models.py`（curses TUI: ↑↓ / Enter / q）
+2. 選択後: `config/models.json` の `"default"` を更新 → `.run/model.env` → Pi 設定
+3. 重みが無ければ **ダウンロードするか Y/n**（非対話は `--download` / `--no-download`）
+4. `make models MODEL=<id>` は非対話ショートカット（欠落時は自動 DL）
+5. 稼働中サーバがあれば再起動が必要（`make stop-server && make start-server`）
 
 ## 実行時
 
-| 項目 | 既定値 |
+| 項目 | 既定 |
 | --- | --- |
 | Host / Port | `127.0.0.1:9931` |
-| GPU layers (`-ngl`) | `99` |
-| Context (`-c`) | `16384` |
-| Model alias (`-a`) | `Qwen3.5-9B-Q4_K_M`（Pi の model id と一致） |
+| `-ngl` / `-c` | カタログの `ngl` / `context`（env で上書き可） |
+| `-a` | カタログの `alias`（Pi model id と一致） |
 | その他 | `--jinja` |
-
-1. `make run` → `start-llama-server.sh` がバックグラウンド起動（PID/ログは `.run/`）
-2. `/health` 成功後に `run-pi.sh` が `pi` を起動
-3. Pi は `--agent-dir .pi/agent` / provider `local-llama` / model `Qwen3.5-9B-Q4_K_M` を指定
-4. プロバイダ設定は `.pi/agent/models.json` と `~/.pi/agent/models.json` の両方へ書き込む
 
 ## Makefile ターゲット
 
 | ターゲット | 内容 |
 | --- | --- |
-| `setup` | deps → GPU 検出 → build → model → Pi 設定 |
-| `run` | server 起動 → Pi 起動 |
-| `detect-gpu` / `build-server` / `model` / `install-pi` | 各ステップ単体 |
-| `start-server` / `stop-server` / `status` | サーバ運用 |
-| `clean` | サーバ停止後、`bin/` / `vendor/` / `.run/` / ログを削除（モデルは保持） |
-| `distclean` | `clean` + `models/` と Pi ローカル状態（`.pi/agent/bin` / sessions / auth 等）を削除 |
+| `setup` | deps → GPU → pinned build → Pi → default model 選択 |
+| `run` | server → Pi |
+| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`） |
+| `build-server` | ピン留め HIP ビルド |
+| `clean` / `distclean` | 生成物削除（後者はモデルも） |
 
 ## 成果物と git 管理
 
-ソースとして管理するのは設定とスクリプトのみ。生成物は `.gitignore` で除外する。
-
 | 種別 | パス |
 | --- | --- |
-| 管理する | `README.md` / `Makefile` / `scripts/` / `doc/` / `.pi/agent/models.json` / `settings.json` |
+| 管理する | `README.md` / `README_ja.md` / `Makefile` / `scripts/` / `config/` / `doc/` / `.pi/agent/models.json` / `settings.json` |
 | 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json}` |
-
-- `clean` 後の復旧: `make build-server`（モデルは残る）
-- `distclean` 後の復旧: `make setup`
-
-## 主要パス
-
-```
-README.md
-Makefile
-.gitignore
-scripts/lib.sh
-scripts/detect-gpu.sh
-scripts/build-llama-server.sh
-scripts/download-model.sh
-scripts/install-pi.sh
-scripts/start-llama-server.sh
-scripts/stop-llama-server.sh
-scripts/run-pi.sh
-bin/llama-server -> vendor/llama.cpp/build-rocm/bin/llama-server   # 生成物
-models/                                                            # 生成物
-.run/{llama-server.pid,llama-server.log}                           # 実行時
-.pi/agent/{models.json,settings.json}                              # 設定（管理対象）
-```

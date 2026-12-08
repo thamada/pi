@@ -6,8 +6,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT_DIR}/scripts/lib.sh"
 
 ensure_dirs
+load_model_selection
 
-# Ensure npm global bin is on PATH
 if command -v npm >/dev/null 2>&1; then
   export PATH="$(npm prefix -g)/bin:${PATH}"
 fi
@@ -24,7 +24,7 @@ export PI_CODING_AGENT_DIR="${ROOT_DIR}/.pi/agent"
 command -v pi >/dev/null 2>&1 || die "pi not found. Run: make install-pi"
 server_healthy || die "llama-server is not healthy at ${LLAMA_BASE_URL}. Run: make start-server"
 
-log "Launching Pi (provider=local-llama, model=Qwen3.5-9B-Q4_K_M)"
+log "Launching Pi (provider=local-llama, model=${MODEL_ALIAS})"
 log "Server: ${LLAMA_BASE_URL}"
 cd "${ROOT_DIR}"
-exec pi --agent-dir "${ROOT_DIR}/.pi/agent" --provider local-llama --model Qwen3.5-9B-Q4_K_M "$@"
+exec pi --agent-dir "${ROOT_DIR}/.pi/agent" --provider local-llama --model "${MODEL_ALIAS}" "$@"

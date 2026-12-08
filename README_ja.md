@@ -1,0 +1,71 @@
+# Local Pi + ROCm llama-server
+
+ローカル AMD GPU（ROCm/HIP）上の `llama-server` に対して、Pi coding agent を動かします。
+
+英語版: [README.md](README.md)
+
+## 前提条件
+
+- ROCm 対応 AMD GPU（`hipconfig`, `amd-smi`）
+- `cmake`, `build-essential`, `nodejs`, `npm`
+- Python 3（`make models` 用。標準ライブラリの `curses`）
+
+## クイックスタート
+
+```bash
+make setup   # GPU 検出、ピン留め llama-server ビルド、Pi 導入、既定モデル DL
+make run     # llama-server 起動後に Pi を起動
+```
+
+| 項目 | 既定値 |
+| --- | --- |
+| エンドポイント | `http://127.0.0.1:9931` |
+| モデル | `qwen3.5-9b`（`Qwen3.5-9B-Q4_K_M.gguf`） |
+| llama.cpp ピン | `config/versions.env` の `b12977`（Qwen3.5 + Qwen4 対応） |
+
+## モデル切替
+
+```bash
+make models                        # 対話 TUI（↑/↓, Enter）。未取得時は DL 確認
+make models MODEL=qwen4-35b-iq1_s  # 非対話で選択（未取得時は DL）
+make stop-server && make start-server   # 新しい重みでサーバを再読込
+```
+
+選択すると `config/models.json` の `default` を更新し、`.run/model.env` と Pi 設定を同期します。重みが無い場合はダウンロードを尋ねます。カタログ: `config/models.json`。
+
+| ID | Alias | 備考 |
+| --- | --- | --- |
+| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 既定。≤16GB VRAM 向け |
+| `qwen4-35b-iq1_s` | `Qwen4-35B-A3B-UD-IQ1_S` | ≤16GB VRAM 向け推奨 Qwen4（約 9.8GiB + lazy PLE） |
+| `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS` | 単一ファイルの軽量 quant（約 23.6GiB）。CPU+GPU offload |
+| `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M` | 高品質（約 37GiB）。より多くの RAM/VRAM が必要 |
+
+## よく使うコマンド
+
+| コマンド | 説明 |
+| --- | --- |
+| `make status` | GPU / ピン / モデル / サーバの状態 |
+| `make build-server` | ピン留めタグで llama-server を再ビルド |
+| `make model` | 現在選択中モデルの重みをダウンロード |
+| `make models` / `make models MODEL=<id>` | 既定モデルを選択（TUI / 非対話） |
+| `make start-server` / `make stop-server` | サーバの起動 / 停止 |
+| `make clean` | ビルド成果物を削除（モデルファイルは保持） |
+| `make distclean` | モデルと Pi ローカル状態も含めて完全リセット |
+
+## 任意の上書き
+
+```bash
+LLAMA_CPP_TAG=b12977 make build-server
+MODEL_REPO=... MODEL_FILE=... make model
+LLAMA_BASE_URL=http://127.0.0.1:9931 make run
+```
+
+設計の詳細は `doc/design.md` を参照してください。
+
+## リファレンス
+
+Pi coding agent の公式情報:
+
+- Website / docs: [https://pi.dev](https://pi.dev) · [https://docs.pi.dev](https://docs.pi.dev)
+- GitHub: [https://github.com/earendil-works/pi](https://github.com/earendil-works/pi)
+- npm: [@earendil-works/pi-coding-agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)

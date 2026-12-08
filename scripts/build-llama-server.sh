@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Minimal HIP/ROCm build of llama-server only (no tests/examples/tools/app).
+# Uses the pinned llama.cpp tag from config/versions.env (Qwen3.5 + Qwen4 capable).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -7,6 +8,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT_DIR}/scripts/lib.sh"
 
 ensure_dirs
+load_versions
 detect_amd_gpu
 
 if ! command -v cmake >/dev/null 2>&1; then
@@ -23,18 +25,26 @@ if [[ ! -x "${HIPCXX}" ]]; then
 fi
 
 LLAMA_SRC="${ROOT_DIR}/vendor/llama.cpp"
-LLAMA_TAG="${LLAMA_CPP_TAG:-master}"
+log "Using pinned llama.cpp tag: ${LLAMA_CPP_TAG}"
 
 if [[ ! -d "${LLAMA_SRC}/.git" ]]; then
-  log "Cloning llama.cpp (${LLAMA_TAG})..."
-  git clone --depth 1 --branch "${LLAMA_TAG}" https://github.com/ggml-org/llama.cpp.git "${LLAMA_SRC}" \
-    || git clone --depth 1 https://github.com/ggml-org/llama.cpp.git "${LLAMA_SRC}"
+  log "Cloning llama.cpp (${LLAMA_CPP_TAG})..."
+  git clone --depth 1 --branch "${LLAMA_CPP_TAG}" "${LLAMA_CPP_REPO}" "${LLAMA_SRC}"
 else
-  log "Using existing llama.cpp at ${LLAMA_SRC}"
+  current="$(git -C "${LLAMA_SRC}" describe --tags --exact-match 2>/dev/null || git -C "${LLAMA_SRC}" rev-parse --short HEAD)"
+  if [[ "${current}" != "${LLAMA_CPP_TAG}" ]]; then
+    log "Existing checkout is ${current}; switching to ${LLAMA_CPP_TAG}..."
+    git -C "${LLAMA_SRC}" fetch --depth 1 origin "refs/tags/${LLAMA_CPP_TAG}:refs/tags/${LLAMA_CPP_TAG}" \
+      || git -C "${LLAMA_SRC}" fetch --depth 1 origin "${LLAMA_CPP_TAG}"
+    git -C "${LLAMA_SRC}" checkout -f "${LLAMA_CPP_TAG}"
+    rm -rf "${LLAMA_SRC}/build-rocm"
+  else
+    log "Already on ${LLAMA_CPP_TAG}"
+  fi
 fi
 
 BUILD_DIR="${LLAMA_SRC}/build-rocm"
-log "Configuring HIP build for ${GPU_NAME} (${GPU_TARGETS})..."
+log "Configuring HIP build for ${GPU_NAME} (${GPU_TARGETS}) @ ${LLAMA_CPP_TAG}..."
 export HIPCXX HIP_PATH
 export PATH="${HIP_PATH}/bin:${PATH}"
 export LD_LIBRARY_PATH="${HIP_PATH}/lib:${LD_LIBRARY_PATH:-}"

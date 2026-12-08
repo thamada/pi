@@ -7,8 +7,10 @@
       "models": [
         {
           "id": "Qwen3.5-9B-Q4_K_M",
-          "name": "Qwen3.5-9B-Q4_K_M (local ROCm)",
-          "input": ["text"],
+          "name": "Qwen3.5-9B Q4_K_M (local ROCm)",
+          "input": [
+            "text"
+          ],
           "contextWindow": 16384,
           "maxTokens": 4096
         }

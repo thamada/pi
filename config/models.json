@@ -1,0 +1,54 @@
+{
+  "default": "qwen3.5-9b",
+  "models": {
+    "qwen3.5-9b": {
+      "id": "qwen3.5-9b",
+      "alias": "Qwen3.5-9B-Q4_K_M",
+      "name": "Qwen3.5-9B Q4_K_M",
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "file": "Qwen3.5-9B-Q4_K_M.gguf",
+      "size_bytes": 5683282208,
+      "context": 16384,
+      "ngl": 99,
+      "notes": "Fits ≤16GB VRAM comfortably."
+    },
+    "qwen4-35b-iq1_s": {
+      "id": "qwen4-35b-iq1_s",
+      "alias": "Qwen4-35B-A3B-UD-IQ1_S",
+      "name": "Qwen4-35B-A3B UD-IQ1_S (≤16GB VRAM)",
+      "repo": "unsloth/Qwen4-35B-A3B-GGUF",
+      "file": "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+      "files": [
+        "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf",
+        "UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00002-of-00002.gguf"
+      ],
+      "hf_include": "UD-IQ1_S/*",
+      "size_bytes": 22842469827,
+      "context": 16384,
+      "ngl": 99,
+      "notes": "Recommended for ≤16GB VRAM. ~9.8GiB weights + ~11.5GiB PLE table (lazy-load). Needs llama.cpp b12969+."
+    },
+    "qwen4-35b-iq2_xs": {
+      "id": "qwen4-35b-iq2_xs",
+      "alias": "Qwen4-35B-A3B-IQ2_XS",
+      "name": "Qwen4-35B-A3B IQ2_XS",
+      "repo": "bartowski/Qwen4-35B-A3B-GGUF",
+      "file": "Qwen4-35B-A3B-IQ2_XS.gguf",
+      "size_bytes": 25333579776,
+      "context": 16384,
+      "ngl": 99,
+      "notes": "Single-file lighter quant (~23.6GiB). Runs on ≤16GB VRAM with CPU+GPU offload. Needs llama.cpp b12969+."
+    },
+    "qwen4-35b": {
+      "id": "qwen4-35b",
+      "alias": "Qwen4-35B-A3B-Q4_K_M",
+      "name": "Qwen4-35B-A3B Q4_K_M",
+      "repo": "bartowski/Qwen4-35B-A3B-GGUF",
+      "file": "Qwen4-35B-A3B-Q4_K_M.gguf",
+      "size_bytes": 40056553472,
+      "context": 16384,
+      "ngl": 99,
+      "notes": "Higher quality (~37GiB). Prefer qwen4-35b-iq1_s on ≤16GB VRAM. Needs llama.cpp b12969+."
+    }
+  }
+}

@@ -4,6 +4,32 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-08 22:34:28
+
+- `README.md` を現行構成に同期（ピン留め、`make models`、カタログ、常用コマンド）
+- 日本語版 `README_ja.md` を追加（英語版と相互リンク）
+
+## 2026-12-08 22:30:55
+
+- ≤16GB VRAM 向け Qwen4 をカタログ追加: `qwen4-35b-iq1_s`（Unsloth UD-IQ1_S）と `qwen4-35b-iq2_xs`
+- 分割 GGUF（`files` / `hf_include`）のダウンロード・存在確認に対応
+
+## 2026-12-08 22:29:31
+
+- モデル選択 TUI / `--list` にファイルサイズ表示を追加（ディスク上 or カタログ `size_bytes`）
+
+## 2026-12-08 22:25:33
+
+- `make models` を Python curses TUI（`scripts/pi_models.py`）に変更（↑↓ / Enter）
+- 選択後に `config/models.json` の default を更新し、欠落時はダウンロード確認（Y/n）
+- 非対話: `--select` / `--download` / `--no-download`（`MODEL=` 経由でも利用可）
+
+## 2026-12-08 22:01:23
+
+- llama.cpp を `config/versions.env` で **b12977** にピン留め（Qwen3.5 + Qwen4 対応）
+- `config/models.json` と `make models` / `make models MODEL=<id>` で default モデル切替を追加（`qwen3.5-9b`, `qwen4-35b`）
+- 選択状態を `.run/model.env` に保存し、Pi 設定と server alias を連動
+
 ## 2026-12-08 21:29:55
 
 - `README.md` 末尾に Pi 公式リファレンスを英語で追記（pi.dev / docs.pi.dev / GitHub / npm）

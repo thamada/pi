@@ -6,26 +6,54 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT_DIR}/scripts/lib.sh"
 
 ensure_dirs
+load_model_selection
 
-if [[ -f "${MODEL_PATH}" ]]; then
-  SIZE="$(du -h "${MODEL_PATH}" | awk '{print $1}')"
-  log "Model already present: ${MODEL_PATH} (${SIZE})"
+if model_files_present; then
+  if [[ -f "${MODEL_PATH}" ]]; then
+    SIZE="$(du -h "${MODEL_PATH}" | awk '{print $1}')"
+    log "Model already present: ${MODEL_PATH} (${SIZE})"
+  else
+    log "Model files already present under ${MODEL_DIR}"
+  fi
   exit 0
 fi
 
-URL="https://huggingface.co/${MODEL_REPO}/resolve/main/${MODEL_FILE}"
-TMP="${MODEL_PATH}.partial"
-log "Downloading ${MODEL_REPO}/${MODEL_FILE} ..."
-log "URL: ${URL}"
+log "Downloading ${MODEL_ID}: ${MODEL_REPO} ..."
+mkdir -p "$(dirname "${MODEL_PATH}")"
+
+download_with_hf() {
+  local bin="$1"
+  if [[ -n "${MODEL_HF_INCLUDE}" ]]; then
+    "${bin}" download "${MODEL_REPO}" --include "${MODEL_HF_INCLUDE}" --local-dir "${MODEL_DIR}"
+  elif [[ "$(wc -w <<<"${MODEL_FILES}")" -gt 1 ]]; then
+    local rel
+    for rel in ${MODEL_FILES}; do
+      "${bin}" download "${MODEL_REPO}" "${rel}" --local-dir "${MODEL_DIR}"
+    done
+  else
+    "${bin}" download "${MODEL_REPO}" "${MODEL_FILE}" --local-dir "${MODEL_DIR}"
+  fi
+}
 
 if command -v hf >/dev/null 2>&1; then
-  hf download "${MODEL_REPO}" "${MODEL_FILE}" --local-dir "${MODEL_DIR}"
+  download_with_hf hf
 elif command -v huggingface-cli >/dev/null 2>&1; then
-  huggingface-cli download "${MODEL_REPO}" "${MODEL_FILE}" --local-dir "${MODEL_DIR}"
+  download_with_hf huggingface-cli
 else
-  curl -fL --retry 5 --retry-delay 2 -o "${TMP}" "${URL}"
-  mv "${TMP}" "${MODEL_PATH}"
+  for rel in ${MODEL_FILES}; do
+    url="https://huggingface.co/${MODEL_REPO}/resolve/main/${rel}"
+    dest="${MODEL_DIR}/${rel}"
+    tmp="${dest}.partial"
+    mkdir -p "$(dirname "${dest}")"
+    log "URL: ${url}"
+    curl -fL --retry 5 --retry-delay 2 -o "${tmp}" "${url}"
+    mv "${tmp}" "${dest}"
+  done
 fi
 
-[[ -f "${MODEL_PATH}" ]] || die "Download finished but ${MODEL_PATH} missing"
+model_files_present || die "Download finished but model files missing under ${MODEL_DIR}"
+[[ -f "${MODEL_PATH}" ]] || die "Primary model file missing: ${MODEL_PATH}"
 log "Model ready: ${MODEL_PATH} ($(du -h "${MODEL_PATH}" | awk '{print $1}'))"
+if [[ "$(wc -w <<<"${MODEL_FILES}")" -gt 1 ]]; then
+  log "Shards: ${MODEL_FILES}"
+fi

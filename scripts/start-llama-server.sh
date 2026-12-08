@@ -6,10 +6,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "${ROOT_DIR}/scripts/lib.sh"
 
 ensure_dirs
+load_model_selection
 detect_amd_gpu
 
 BIN="$(llama_bin)" || die "llama-server missing. Run: make build-server"
-[[ -f "${MODEL_PATH}" ]] || die "Model missing: ${MODEL_PATH}. Run: make model"
+model_files_present || die "Model missing: ${MODEL_PATH}. Run: make models MODEL=${MODEL_ID}"
 
 export HIP_PATH="$(hipconfig -R 2>/dev/null || true)"
 if [[ -n "${HIP_PATH}" ]]; then
@@ -34,15 +35,15 @@ fi
 
 log "Starting llama-server on ${LLAMA_HOST}:${LLAMA_PORT}"
 log "  GPU: ${GPU_NAME} (${GPU_TARGETS})"
-log "  Model: ${MODEL_PATH}"
+log "  Model: ${MODEL_ID} -> ${MODEL_PATH}"
+log "  Alias: ${MODEL_ALIAS}"
 log "  ngl=${LLAMA_NGL} ctx=${LLAMA_CTX}"
 
-# Single-model mode: load the requested GGUF with full GPU offload via ROCm/HIP.
 nohup "${BIN}" \
   --host "${LLAMA_HOST}" \
   --port "${LLAMA_PORT}" \
   -m "${MODEL_PATH}" \
-  -a "Qwen3.5-9B-Q4_K_M" \
+  -a "${MODEL_ALIAS}" \
   -ngl "${LLAMA_NGL}" \
   -c "${LLAMA_CTX}" \
   --jinja \
