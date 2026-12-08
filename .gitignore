@@ -5,6 +5,8 @@
 /models/
 *.log
 node_modules/
+__pycache__/
+*.py[cod]
 
 # Local overrides from `make settings` / `make models`
 # (factory defaults stay in config/settings.json and config/models.json)

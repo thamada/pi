@@ -129,4 +129,4 @@
 | 種別 | パス |
 | --- | --- |
 | 管理する | `README.md` / `README_ja.md` / `Makefile` / `scripts/`（`pi_settings.py` / `make-help.sh` 含む） / `config/`（`models.json` / `settings.json` / `versions.env`） / `doc/` |
-| 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `config/settings.local.json` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json,models.json,settings.json}` |
+| 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `config/settings.local.json` / `__pycache__/` / `*.py[cod]` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json,models.json,settings.json}` |
