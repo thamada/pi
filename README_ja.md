@@ -21,24 +21,26 @@ make run     # llama-server 起動後に Pi を起動
 | --- | --- |
 | エンドポイント | `http://127.0.0.1:9931` |
 | モデル | `qwen3.5-9b`（`Qwen3.5-9B-Q4_K_M.gguf`） |
-| llama.cpp ピン | `config/versions.env` の `b12977`（Qwen3.5 + Qwen4 対応） |
+| llama.cpp ピン | `config/versions.env` の `b12977`（Qwen3.5 / Qwen4 対応） |
 
 ## モデル切替
 
 ```bash
 make models                        # 対話 TUI（↑/↓, Enter）。未取得時は DL 確認
-make models MODEL=qwen4-35b-iq1_s  # 非対話で選択（未取得時は DL）
+make models MODEL=gemma4-e4b       # 非対話で選択（未取得時は DL）
 make stop-server && make start-server   # 新しい重みでサーバを再読込
 ```
 
 選択すると `config/models.json` の `default` を更新し、`.run/model.env` と Pi 設定を同期します。重みが無い場合はダウンロードを尋ねます。カタログ: `config/models.json`。
 
-| ID | Alias | 備考 |
-| --- | --- | --- |
-| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 既定。≤16GB VRAM 向け |
-| `qwen4-35b-iq1_s` | `Qwen4-35B-A3B-UD-IQ1_S` | ≤16GB VRAM 向け推奨 Qwen4（約 9.8GiB + lazy PLE） |
-| `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS` | 単一ファイルの軽量 quant（約 23.6GiB）。CPU+GPU offload |
-| `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M` | 高品質（約 37GiB）。より多くの RAM/VRAM が必要 |
+| ID | Alias | サイズ（目安） | 備考 |
+| --- | --- | --- | --- |
+| `qwen3.5-9b` | `Qwen3.5-9B-Q4_K_M` | 5.3GiB | 既定。≤16GB VRAM 向け |
+| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M` | 4.6GiB | Gemma 4 E4B instruct。≤16GB VRAM 向け |
+| `bonsai-8b` | `Bonsai-8B-Q1_0` | 1.1GiB | PrismML 1-bit。Q1_0 カーネルが必要 |
+| `qwen4-35b-iq1_s` | `Qwen4-35B-A3B-UD-IQ1_S` | 9.8GiB（+ lazy PLE） | ≤16GB VRAM 向け推奨 Qwen4 |
+| `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS` | 23.6GiB | 単一ファイルの軽量 quant。CPU+GPU offload |
+| `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M` | 37GiB | 高品質。より多くの RAM/VRAM が必要 |
 
 ## よく使うコマンド
 

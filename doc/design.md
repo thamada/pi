@@ -33,6 +33,8 @@
 | ID | ファイル | 備考 |
 | --- | --- | --- |
 | `qwen3.5-9b`（default） | `Qwen3.5-9B-Q4_K_M.gguf` | ≤16GB VRAM 向け |
+| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M.gguf` | Gemma 4 E4B instruct（約4.98GiB）。≤16GB VRAM 向け |
+| `bonsai-8b` | `Bonsai-8B-Q1_0.gguf` | PrismML 1-bit（約1.16GiB）。Q1_0 カーネルが必要 |
 | `qwen4-35b-iq1_s` | Unsloth `UD-IQ1_S` 分割2本 | ≤16GB VRAM 推奨。重み約9.8GiB + PLE lazy-load |
 | `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS.gguf` | 単一ファイル軽量 quant（~23.6GiB） |
 | `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M.gguf` | 高品質（~37GiB）。16GB では非推奨寄り |
