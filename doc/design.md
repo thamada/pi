@@ -15,12 +15,13 @@
 | Pi (`@earendil-works/pi-coding-agent`) | コーディングエージェント TUI |
 | `config/versions.env` | llama.cpp タグ固定（既定 `b12977`） |
 | `config/models.json` | モデルカタログ（`default` + 各モデル定義） |
-| `config/settings.json` | 表示言語・既定モデル・host/port/ctx/ngl・テーマ |
+| `config/settings.json` | 工場出荷設定（git 管理） |
+| `config/settings.local.json` | `make settings` のローカル上書き（git 管理外） |
 | `.run/model.env` | 選択中モデルの実行時状態 |
 | `.run/settings.env` | `make settings` 保存時の実行時上書き（`lib.sh` が source） |
 | `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset` |
-| `scripts/pi_models.py` | モデル選択 TUI / 非対話選択 |
-| `scripts/make-help.sh` | locale 連動の `make help` |
+| `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可） |
+| `scripts/make-help.sh` | locale 連動の `make help`（local → factory） |
 | `Makefile` | セットアップ・起動・モデル切替・設定の入口 |
 
 ## GPU / ビルド方針
@@ -33,12 +34,17 @@
 
 ## 設定
 
-永続化先: `config/settings.json`
+| ファイル | git | 役割 |
+| --- | --- | --- |
+| `config/settings.json` | 管理する | 工場出荷既定（リポジトリの正） |
+| `config/settings.local.json` | 除外する | `make settings` / `make models` の差分上書き |
+
+読み込み: `DEFAULTS` ← `settings.json` ← `settings.local.json`（後勝ち）。ローカルファイルには工場出荷と異なるキーのみを保存。
 
 | キー | 工場出荷既定 | 意味 |
 | --- | --- | --- |
 | `locale` | `en` | `make help` 等の表示言語（`en` / `ja`） |
-| `default_model` | `qwen3.5-9b` | カタログ ID。`models.json` の `default` と同期 |
+| `default_model` | `qwen3.5-9b` | カタログ ID。実行時は `.run/model.env` / `.pi/agent` へ反映（`models.json` は変更しない） |
 | `llama_host` | `127.0.0.1` | サーバ bind / 接続先 |
 | `llama_port` | `9931` | サーバ port |
 | `llama_ctx` | `16384` | `-c`（コンテキスト長） |
@@ -50,16 +56,16 @@
 1. `make settings` → `scripts/pi_settings.py`（curses TUI）
 2. ↑↓ で項目移動、←→ で値変更、`r` で工場出荷既定へ戻す（未保存）、Enter/`s` で保存
 3. 保存時 (`apply_settings`):
-   - `config/settings.json` を更新
-   - `config/models.json` の `default` を同期し、`pi_models.py --select … --no-download` を実行
+   - `config/settings.local.json` に工場出荷との差分のみ保存（差分なしなら削除）
+   - `pi_models.py --select … --no-download` でローカル選択のみ更新（`models.json` は触らない）
    - Pi の theme を `.pi/agent/settings.json`（および `~/.pi/agent/settings.json` があれば）へ反映
    - `.run/settings.env` に `LLAMA_HOST` / `PORT` / `CTX` / `NGL` / `PI_LOCALE` を書き出し
-4. 非対話: `--show` / `--set key=value` / `--reset`（即反映）
+4. 非対話: `--show` / `--set key=value` / `--reset`（ローカル削除 + 工場出荷適用）
 5. `scripts/lib.sh` は起動時に `.run/settings.env` があれば source し、`LLAMA_BASE_URL` を `host:port` から再構成する
 
 ## モデル
 
-カタログ: `config/models.json`
+カタログ: `config/models.json`（`default` は工場出荷既定。通常は変更しない）
 
 | ID | ファイル | 備考 |
 | --- | --- | --- |
@@ -70,19 +76,22 @@
 | `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS.gguf` | 単一ファイル軽量 quant（~23.6GiB） |
 | `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M.gguf` | 高品質（~37GiB）。16GB では非推奨寄り |
 
-切替:
+切替（いずれも git 管理外）:
 
 1. `make models` → `scripts/pi_models.py`（curses TUI: ↑↓←→ / Enter / q）
-2. 選択後: `config/models.json` の `"default"` を更新 → `.run/model.env` → Pi 設定
-3. 重みが無ければ **ダウンロードするか Y/n**（非対話は `--download` / `--no-download`）
-4. `make models MODEL=<id>` は非対話ショートカット（欠落時は自動 DL）
-5. 稼働中サーバがあれば再起動が必要（`make stop-server && make start-server`）
+2. 選択後: `settings.local.json` の `default_model` + `.run/model.env` + `.pi/agent/{models,settings}.json` を更新
+3. `config/models.json` の `default` は触らない（メンテ用に `--update-catalog` でのみ更新可）
+4. 重みが無ければ **ダウンロードするか Y/n**（非対話は `--download` / `--no-download`）
+5. `make models MODEL=<id>` は非対話ショートカット（欠落時は自動 DL）
+6. 稼働中サーバがあれば再起動が必要（`make stop-server && make start-server`）
+
+解決順（`lib.sh`）: `MODEL=` → `.run/model.env` → `settings.local.json` → `settings.json` → カタログ `default`
 
 ## 実行時
 
 | 項目 | 既定 | 上書き経路 |
 | --- | --- | --- |
-| Host / Port | `127.0.0.1:9931` | `config/settings.json` → `.run/settings.env` / 環境変数 |
+| Host / Port | `127.0.0.1:9931` | settings（local 優先）→ `.run/settings.env` / 環境変数 |
 | `-ngl` / `-c` | カタログの `ngl` / `context` | settings / `.run/settings.env` / 環境変数が優先 |
 | `-a` | カタログの `alias`（Pi model id と一致） | `make models` / settings 経由の選択 |
 | その他 | `--jinja` | — |
@@ -92,18 +101,18 @@
 | ターゲット | 内容 |
 | --- | --- |
 | `deps` | cmake 等が無ければ apt で導入。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。`node` / `npm` / `hipconfig` / `amd-smi` 必須 |
-| `setup` | deps → GPU → pinned build → Pi → default model 選択（カタログ `default` を DL） |
+| `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL |
 | `run` | server → Pi |
-| `settings` | 設定 TUI（`pi_settings.py`）。↑↓移動・←→値変更・`r` で初期化（`--reset` で即反映） |
-| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。↑↓←→対応 |
-| `help` | `config/settings.json` の locale に応じた日英ヘルプ（`make-help.sh`） |
+| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除 |
+| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応 |
+| `help` | local → factory の locale に応じた日英ヘルプ（`make-help.sh`） |
 | `status` | settings / GPU / pin / model / server / binaries |
 | `build-server` | ピン留め HIP ビルド |
-| `clean` / `distclean` | 生成物削除（後者はモデルも） |
+| `clean` / `distclean` | 生成物削除（後者はモデル・`settings.local.json`・生成された `.pi/agent/{models,settings}.json` も） |
 
 ## 成果物と git 管理
 
 | 種別 | パス |
 | --- | --- |
-| 管理する | `README.md` / `README_ja.md` / `Makefile` / `scripts/`（`pi_settings.py` / `make-help.sh` 含む） / `config/`（`models.json` / `settings.json` / `versions.env`） / `doc/` / `.pi/agent/models.json` / `settings.json` |
-| 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json}` |
+| 管理する | `README.md` / `README_ja.md` / `Makefile` / `scripts/`（`pi_settings.py` / `make-help.sh` 含む） / `config/`（`models.json` / `settings.json` / `versions.env`） / `doc/` |
+| 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `config/settings.local.json` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json,models.json,settings.json}` |

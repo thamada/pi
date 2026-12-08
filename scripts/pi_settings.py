@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Interactive settings TUI for the local Pi + llama-server stack.
 
+Factory defaults live in config/settings.json (git-tracked).
+User overrides are saved to config/settings.local.json (gitignored).
+
 Controls:
   ↑/↓     move between settings
   ←/→     change the selected value
@@ -31,6 +34,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = Path(os.environ.get("PI_SETTINGS_PATH", ROOT / "config" / "settings.json"))
+LOCAL_SETTINGS_PATH = Path(
+    os.environ.get("PI_SETTINGS_LOCAL_PATH", ROOT / "config" / "settings.local.json")
+)
 CATALOG_PATH = Path(os.environ.get("MODELS_CATALOG", ROOT / "config" / "models.json"))
 PI_SETTINGS_PATH = ROOT / ".pi" / "agent" / "settings.json"
 PI_MODELS_PY = ROOT / "scripts" / "pi_models.py"
@@ -62,11 +68,11 @@ I18N = {
         "llama_ctx": "Context size (-c)",
         "llama_ngl": "GPU layers (-ngl)",
         "pi_theme": "Pi theme",
-        "hint": "←/→ change value · r reset to defaults · Enter save to config/settings.json",
-        "saved": "Settings saved",
+        "hint": "←/→ change value · r reset to defaults · Enter save to settings.local.json",
+        "saved": "Settings saved (local)",
         "cancelled": "Cancelled (not saved)",
         "reset": "Reset to factory defaults (not saved yet — press Enter to apply)",
-        "reset_done": "Settings reset to defaults",
+        "reset_done": "Local settings cleared; factory defaults applied",
         "locale_en": "English",
         "locale_ja": "Japanese",
     },
@@ -79,11 +85,11 @@ I18N = {
         "llama_ctx": "コンテキスト長 (-c)",
         "llama_ngl": "GPU レイヤ数 (-ngl)",
         "pi_theme": "Pi テーマ",
-        "hint": "←/→ で値変更 · r で初期化 · Enter で config/settings.json に保存",
-        "saved": "設定を保存しました",
+        "hint": "←/→ で値変更 · r で初期化 · Enter で settings.local.json に保存",
+        "saved": "設定を保存しました（ローカル）",
         "cancelled": "キャンセル（未保存）",
         "reset": "工場出荷時の既定値に戻しました（未保存 — Enter で反映）",
-        "reset_done": "設定を初期化しました",
+        "reset_done": "ローカル設定を削除し、工場出荷時の既定値を適用しました",
         "locale_en": "英語",
         "locale_ja": "日本語",
     },
@@ -100,6 +106,8 @@ def load_json(path: Path, fallback: dict[str, Any]) -> dict[str, Any]:
         return deepcopy(fallback)
     with path.open(encoding="utf-8") as f:
         data = json.load(f)
+    if not isinstance(data, dict):
+        return deepcopy(fallback)
     out = deepcopy(fallback)
     out.update(data)
     return out
@@ -112,30 +120,36 @@ def save_json(path: Path, data: dict[str, Any]) -> None:
         f.write("\n")
 
 
-def factory_defaults() -> dict[str, Any]:
-    """Return built-in defaults; prefer catalog default model when available."""
-    settings = deepcopy(DEFAULTS)
+def ensure_valid_model(settings: dict[str, Any]) -> dict[str, Any]:
     catalog = load_json(CATALOG_PATH, {"default": DEFAULTS["default_model"], "models": {}})
     models = catalog.get("models") or {}
-    catalog_default = catalog.get("default")
-    if catalog_default in models:
-        # Keep DEFAULTS["default_model"] unless catalog default is the canonical one
-        # Factory reset uses DEFAULTS, but ensure model id still exists.
-        if settings["default_model"] not in models:
-            settings["default_model"] = catalog_default
-    elif settings["default_model"] not in models and models:
-        settings["default_model"] = next(iter(models))
+    if settings.get("default_model") not in models:
+        if catalog.get("default") in models:
+            settings["default_model"] = catalog["default"]
+        elif models:
+            settings["default_model"] = next(iter(models))
+        else:
+            settings["default_model"] = DEFAULTS["default_model"]
     return settings
+
+
+def factory_defaults() -> dict[str, Any]:
+    """Repo factory defaults from config/settings.json (fallback: built-in DEFAULTS)."""
+    settings = load_json(SETTINGS_PATH, DEFAULTS)
+    return ensure_valid_model(settings)
 
 
 def load_settings() -> dict[str, Any]:
-    settings = load_json(SETTINGS_PATH, DEFAULTS)
-    # Prefer catalog default if settings model missing.
-    catalog = load_json(CATALOG_PATH, {"default": DEFAULTS["default_model"], "models": {}})
-    models = catalog.get("models") or {}
-    if settings.get("default_model") not in models and catalog.get("default") in models:
-        settings["default_model"] = catalog["default"]
-    return settings
+    """Merge factory defaults with optional local overrides."""
+    settings = factory_defaults()
+    if LOCAL_SETTINGS_PATH.is_file():
+        settings = load_json(LOCAL_SETTINGS_PATH, settings)
+    return ensure_valid_model(settings)
+
+
+def clear_local_settings() -> None:
+    if LOCAL_SETTINGS_PATH.is_file():
+        LOCAL_SETTINGS_PATH.unlink()
 
 
 def model_ids() -> list[str]:
@@ -175,16 +189,30 @@ def format_value(key: str, value: Any, locale: str) -> str:
     return str(value)
 
 
-def apply_settings(settings: dict[str, Any]) -> None:
-    """Persist settings and sync model/Pi config."""
-    save_json(SETTINGS_PATH, settings)
+def local_overrides(settings: dict[str, Any]) -> dict[str, Any]:
+    """Return only keys that differ from factory settings.json."""
+    factory = factory_defaults()
+    return {key: value for key, value in settings.items() if factory.get(key) != value}
 
-    # Keep models.json default in sync
-    catalog = load_json(CATALOG_PATH, {"default": "qwen3.5-9b", "models": {}})
+
+def apply_settings(settings: dict[str, Any], *, persist_local: bool = True) -> None:
+    """Persist local settings (optional) and sync runtime / Pi config.
+
+    Does not modify git-tracked config/models.json; runtime selection goes to
+    .run/model.env via pi_models.py.
+    """
+    if persist_local:
+        overrides = local_overrides(settings)
+        if overrides:
+            save_json(LOCAL_SETTINGS_PATH, overrides)
+        else:
+            clear_local_settings()
+    else:
+        clear_local_settings()
+
     model_id = settings.get("default_model")
+    catalog = load_json(CATALOG_PATH, {"models": {}})
     if model_id in (catalog.get("models") or {}):
-        catalog["default"] = model_id
-        save_json(CATALOG_PATH, catalog)
         env = os.environ.copy()
         env["MODEL"] = str(model_id)
         env["LLAMA_CTX"] = str(settings.get("llama_ctx", DEFAULTS["llama_ctx"]))
@@ -192,7 +220,13 @@ def apply_settings(settings: dict[str, Any]) -> None:
         env["LLAMA_HOST"] = str(settings.get("llama_host", DEFAULTS["llama_host"]))
         env["LLAMA_PORT"] = str(settings.get("llama_port", DEFAULTS["llama_port"]))
         subprocess.run(
-            [sys.executable, str(PI_MODELS_PY), "--select", str(model_id), "--no-download"],
+            [
+                sys.executable,
+                str(PI_MODELS_PY),
+                "--select",
+                str(model_id),
+                "--no-download",
+            ],
             check=False,
             env=env,
             cwd=str(ROOT),
@@ -292,7 +326,7 @@ def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
             hint = status_msg or t(locale, "hint")
             hint_attr = curses.color_pair(3) if status_msg and curses.has_colors() else curses.A_NORMAL
             stdscr.addnstr(height - 2, 0, hint, max(0, width - 1), hint_attr)
-            stdscr.addnstr(height - 1, 0, str(SETTINGS_PATH), max(0, width - 1), curses.A_DIM)
+            stdscr.addnstr(height - 1, 0, str(LOCAL_SETTINGS_PATH), max(0, width - 1), curses.A_DIM)
             stdscr.refresh()
 
             key = stdscr.getch()
@@ -319,7 +353,8 @@ def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
 
 def print_settings(settings: dict[str, Any]) -> None:
     locale = str(settings.get("locale", "en"))
-    print(f"settings file: {SETTINGS_PATH}")
+    print(f"factory file: {SETTINGS_PATH}")
+    print(f"local file:   {LOCAL_SETTINGS_PATH}" + (" (present)" if LOCAL_SETTINGS_PATH.is_file() else " (absent)"))
     for key in FIELD_ORDER:
         print(f"  {t(locale, key)}: {format_value(key, settings.get(key), locale)}")
 
@@ -349,13 +384,13 @@ def main(argv: list[str] | None = None) -> int:
         action="append",
         default=[],
         metavar="KEY=VALUE",
-        help="non-interactive set (repeatable)",
+        help="non-interactive set (repeatable); writes settings.local.json",
     )
     parser.add_argument("--apply", action="store_true", help="apply settings without TUI")
     parser.add_argument(
         "--reset",
         action="store_true",
-        help="reset settings to factory defaults and apply",
+        help="remove settings.local.json and apply factory defaults",
     )
     args = parser.parse_args(argv)
 
@@ -363,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.reset:
         settings = factory_defaults()
-        apply_settings(settings)
+        apply_settings(settings, persist_local=False)
         print("[pi-settings]", t(str(settings.get("locale", "en")), "reset_done"))
         print_settings(settings)
         return 0
@@ -374,13 +409,13 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.set:
         settings.update(parse_set_args(args.set))
-        apply_settings(settings)
+        apply_settings(settings, persist_local=True)
         print("[pi-settings]", t(str(settings.get("locale", "en")), "saved"))
         print_settings(settings)
         return 0
 
     if args.apply:
-        apply_settings(settings)
+        apply_settings(settings, persist_local=True)
         print("[pi-settings]", t(str(settings.get("locale", "en")), "saved"))
         return 0
 
@@ -394,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[pi-settings]", t(str(settings.get("locale", "en")), "cancelled"))
         return 130
 
-    apply_settings(result)
+    apply_settings(result, persist_local=True)
     print("[pi-settings]", t(str(result.get("locale", "en")), "saved"))
     print_settings(result)
     return 0

@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Interactive model picker for the local Pi + llama-server stack.
 
+Selection is local-only by default:
+  .run/model.env + config/settings.local.json (+ generated .pi/agent configs)
+Factory catalog default in config/models.json is left unchanged unless
+--update-catalog is passed.
+
 Usage:
   ./scripts/pi_models.py                  # curses TUI
   ./scripts/pi_models.py --list           # plain list
   ./scripts/pi_models.py --select <id> [--download|--no-download]
+  ./scripts/pi_models.py --select <id> --update-catalog  # rare: change factory default
 """
 
 from __future__ import annotations
@@ -15,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
@@ -22,6 +29,10 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG_PATH = Path(os.environ.get("MODELS_CATALOG", ROOT / "config" / "models.json"))
 STATE_PATH = Path(os.environ.get("MODEL_STATE_FILE", ROOT / ".run" / "model.env"))
+SETTINGS_PATH = Path(os.environ.get("PI_SETTINGS_PATH", ROOT / "config" / "settings.json"))
+LOCAL_SETTINGS_PATH = Path(
+    os.environ.get("PI_SETTINGS_LOCAL_PATH", ROOT / "config" / "settings.local.json")
+)
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", ROOT / "models"))
 LIB_SH = ROOT / "scripts" / "lib.sh"
 DOWNLOAD_SH = ROOT / "scripts" / "download-model.sh"
@@ -39,11 +50,59 @@ def save_catalog(catalog: dict[str, Any]) -> None:
         f.write("\n")
 
 
+def _read_json_object(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    with path.open(encoding="utf-8") as f:
+        data = json.load(f)
+    return data if isinstance(data, dict) else {}
+
+
+def local_default_model() -> str | None:
+    for path in (LOCAL_SETTINGS_PATH, SETTINGS_PATH):
+        value = _read_json_object(path).get("default_model")
+        if isinstance(value, str) and value:
+            return value
+    return None
+
+
+def persist_local_default_model(model_id: str) -> None:
+    """Keep settings.local.json in sync without touching factory settings.json.
+
+    Writes only keys that differ from factory defaults.
+    """
+    factory = _read_json_object(SETTINGS_PATH)
+    local = _read_json_object(LOCAL_SETTINGS_PATH)
+    effective = deepcopy(factory)
+    effective.update(local)
+    effective["default_model"] = model_id
+
+    overrides = {
+        key: value
+        for key, value in effective.items()
+        if factory.get(key) != value
+    }
+    if not overrides:
+        if LOCAL_SETTINGS_PATH.is_file():
+            LOCAL_SETTINGS_PATH.unlink()
+        return
+
+    LOCAL_SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with LOCAL_SETTINGS_PATH.open("w", encoding="utf-8") as f:
+        json.dump(overrides, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+
+
 def active_selection(catalog: dict[str, Any]) -> str:
     if STATE_PATH.is_file():
         for line in STATE_PATH.read_text(encoding="utf-8").splitlines():
             if line.startswith("MODEL_ID="):
-                return line.split("=", 1)[1].strip()
+                mid = line.split("=", 1)[1].strip()
+                if mid:
+                    return mid
+    local = local_default_model()
+    if local and local in (catalog.get("models") or {}):
+        return local
     return str(catalog.get("default") or next(iter(catalog.get("models", {})), ""))
 
 
@@ -136,7 +195,8 @@ def download_model(model_id: str) -> None:
 def print_list(catalog: dict[str, Any]) -> None:
     selected = active_selection(catalog)
     print(f"catalog file:     {CATALOG_PATH}")
-    print(f"default catalog:  {catalog.get('default')}")
+    print(f"factory catalog:  {catalog.get('default')}")
+    print(f"local settings:   {local_default_model() or '(absent)'}")
     print(f"active selection: {selected or '(none)'}")
     print()
     print(f"{'ID':<16} {'ALIAS':<28} {'SIZE':<22} FILE")
@@ -223,7 +283,7 @@ def curses_select(entries: list[dict[str, Any]], current_id: str) -> str | None:
             stdscr.addnstr(
                 height - 1,
                 0,
-                f"Catalog default will be written to {CATALOG_PATH.name}",
+                "Selection is local (.run/model.env + settings.local.json); catalog unchanged",
                 max(0, width - 1),
             )
             stdscr.refresh()
@@ -241,8 +301,11 @@ def curses_select(entries: list[dict[str, Any]], current_id: str) -> str | None:
     return curses.wrapper(_draw)
 
 
-def apply_model(model_id: str, download_mode: str) -> int:
-    """download_mode: ask | yes | no"""
+def apply_model(model_id: str, download_mode: str, *, update_catalog: bool = False) -> int:
+    """download_mode: ask | yes | no
+
+    By default keeps config/models.json unchanged; persists local selection only.
+    """
     catalog = load_catalog()
     models = catalog.get("models") or {}
     if model_id not in models:
@@ -255,8 +318,11 @@ def apply_model(model_id: str, download_mode: str) -> int:
     path = model_path_for(entry)
 
     print(f"[pi-models] Setting default model -> {model_id} ({entry.get('alias')})")
-    set_catalog_default(catalog, model_id)
-    print(f"[pi-models] Updated catalog default in {CATALOG_PATH}")
+    persist_local_default_model(model_id)
+    print(f"[pi-models] Local selection -> {LOCAL_SETTINGS_PATH.name} + {STATE_PATH.name}")
+    if update_catalog:
+        set_catalog_default(catalog, model_id)
+        print(f"[pi-models] Updated factory catalog default in {CATALOG_PATH}")
     bash_apply_selection(model_id)
 
     if model_present(entry):
@@ -316,6 +382,11 @@ def main(argv: list[str] | None = None) -> int:
         const="no",
         help="never download; only update defaults",
     )
+    parser.add_argument(
+        "--update-catalog",
+        action="store_true",
+        help="also write config/models.json default (factory; normally leave unchanged)",
+    )
     parser.set_defaults(download_mode="ask")
     args = parser.parse_args(argv)
 
@@ -330,7 +401,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.select:
-        return apply_model(args.select, args.download_mode)
+        return apply_model(
+            args.select,
+            args.download_mode,
+            update_catalog=args.update_catalog,
+        )
 
     if not sys.stdin.isatty() or not sys.stdout.isatty():
         print("No TTY detected. Use --list or --select <id>.", file=sys.stderr)
@@ -342,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
     if not chosen:
         print("[pi-models] Cancelled")
         return 130
-    return apply_model(chosen, args.download_mode)
+    return apply_model(chosen, args.download_mode, update_catalog=args.update_catalog)
 
 
 if __name__ == "__main__":

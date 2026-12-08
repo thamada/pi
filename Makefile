@@ -90,4 +90,6 @@ clean: stop-server
 distclean: clean
 	rm -rf $(ROOT)/models $(ROOT)/.pi/agent/bin $(ROOT)/.pi/agent/sessions
 	rm -f $(ROOT)/.pi/agent/auth.json $(ROOT)/.pi/agent/models-store.json
-	@echo "Removed models and Pi local agent state. Full restore: make setup"
+	rm -f $(ROOT)/.pi/agent/models.json $(ROOT)/.pi/agent/settings.json
+	rm -f $(ROOT)/config/settings.local.json
+	@echo "Removed models, local settings, and Pi local agent state. Full restore: make setup"

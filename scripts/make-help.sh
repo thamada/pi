@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
-# Localized make help based on config/settings.json locale.
+# Localized make help based on settings locale (local override, then factory).
 set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 LOCALE="en"
-if [[ -f "${ROOT_DIR}/config/settings.json" ]]; then
-  LOCALE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("locale","en"))' "${ROOT_DIR}/config/settings.json")"
-fi
+for candidate in \
+  "${ROOT_DIR}/config/settings.local.json" \
+  "${ROOT_DIR}/config/settings.json"
+do
+  if [[ -f "${candidate}" ]]; then
+    LOCALE="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("locale","en"))' "${candidate}")"
+    break
+  fi
+done
 
 if [[ "${LOCALE}" == "ja" ]]; then
   cat <<'EOF'
@@ -15,8 +21,8 @@ if [[ "${LOCALE}" == "ja" ]]; then
   make settings           - 設定TUI（言語 / 既定モデル / host・port・ctx・ngl、rで初期化）
   make detect-gpu         - amd-smi で AMD GPU 情報を表示
   make build-server       - ピン留めタグで llama-server を HIP ビルド
-  make models             - 既定モデル選択 TUI（↑↓←→ / Enter）
-  make models MODEL=<id>  - 非対話で選択（未取得ならダウンロード）
+  make models             - モデル選択 TUI（ローカルのみ / ↑↓←→ / Enter）
+  make models MODEL=<id>  - 非対話で選択（ローカルのみ、未取得なら DL）
   make model              - 選択中モデルの重みをダウンロード
   make install-pi         - Pi とローカル provider 設定をインストール
   make start-server       - llama-server をバックグラウンド起動
@@ -27,7 +33,8 @@ if [[ "${LOCALE}" == "ja" ]]; then
 
 モデル ID: config/models.json
 llama.cpp ピン: config/versions.env
-設定: config/settings.json（make settings）
+工場出荷設定: config/settings.json
+ローカル設定: config/settings.local.json（make settings / git 管理外）
 EOF
 else
   cat <<'EOF'
@@ -37,8 +44,8 @@ Targets:
   make settings           - settings TUI (language / model / host,port,ctx,ngl; r=reset)
   make detect-gpu         - show AMD GPU info from amd-smi
   make build-server       - HIP build of llama-server @ pinned tag (config/versions.env)
-  make models             - interactive TUI to pick default model (↑↓←→/Enter)
-  make models MODEL=<id>  - non-interactive select (+ download if missing)
+  make models             - model picker TUI (local only; ↑↓←→/Enter)
+  make models MODEL=<id>  - non-interactive select (local only; + download if missing)
   make model              - download currently selected model weights
   make install-pi         - install Pi coding agent + local provider config
   make start-server       - start llama-server in background
@@ -49,6 +56,7 @@ Targets:
 
 Model ids: see config/models.json
 llama.cpp pin: config/versions.env
-Settings: config/settings.json (make settings)
+Factory settings: config/settings.json
+Local settings: config/settings.local.json (make settings; gitignored)
 EOF
 fi

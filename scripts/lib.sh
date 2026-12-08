@@ -8,6 +8,7 @@ export ROOT_DIR
 MODELS_CATALOG="${MODELS_CATALOG:-${ROOT_DIR}/config/models.json}"
 VERSIONS_ENV="${VERSIONS_ENV:-${ROOT_DIR}/config/versions.env}"
 SETTINGS_JSON="${SETTINGS_JSON:-${ROOT_DIR}/config/settings.json}"
+SETTINGS_LOCAL_JSON="${SETTINGS_LOCAL_JSON:-${ROOT_DIR}/config/settings.local.json}"
 SETTINGS_ENV_FILE="${SETTINGS_ENV_FILE:-${ROOT_DIR}/.run/settings.env}"
 MODEL_STATE_FILE="${MODEL_STATE_FILE:-${ROOT_DIR}/.run/model.env}"
 
@@ -44,7 +45,8 @@ load_versions() {
 }
 
 # Resolve selected model into exported MODEL_* variables.
-# Selection order: MODEL=<catalog-id> env → .run/model.env → catalog default.
+# Selection order: MODEL=<catalog-id> env → .run/model.env → settings.local →
+# settings.json → catalog default.
 # One-off override: MODEL_REPO + MODEL_FILE (+ optional MODEL_ALIAS) without MODEL=.
 load_model_selection() {
   ensure_dirs
@@ -55,6 +57,12 @@ load_model_selection() {
 
   if [[ -z "${selected}" && -z "${override_repo}" && -f "${MODEL_STATE_FILE}" ]]; then
     selected="$(awk -F= '/^MODEL_ID=/{print $2; exit}' "${MODEL_STATE_FILE}")"
+  fi
+  if [[ -z "${selected}" && -z "${override_repo}" && -f "${SETTINGS_LOCAL_JSON}" ]]; then
+    selected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_model",""))' "${SETTINGS_LOCAL_JSON}" || true)"
+  fi
+  if [[ -z "${selected}" && -z "${override_repo}" && -f "${SETTINGS_JSON}" ]]; then
+    selected="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("default_model",""))' "${SETTINGS_JSON}" || true)"
   fi
   if [[ -z "${selected}" && -z "${override_repo}" ]]; then
     selected="$(python3 - "${MODELS_CATALOG}" <<'PY'

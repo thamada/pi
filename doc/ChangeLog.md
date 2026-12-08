@@ -4,6 +4,23 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-09 01:01:14
+
+- `design.md` を現行実装に再同期（`settings.local.json` / ローカルモデル選択 / `--update-catalog` / 解決順 / gitignore / `distclean` 範囲）
+- 誤記 `--no-catalog` を `--update-catalog`（工場出荷更新）表記に修正
+
+## 2026-12-09 00:59:02
+
+- モデル選択も git 管理外に変更: `make models` は `settings.local.json` + `.run/model.env` + `.pi/agent` のみ更新
+- `config/models.json` の `default` は工場出荷のまま（必要時のみ `--update-catalog`）
+- `.pi/agent/models.json` / `settings.json` を gitignore（`git rm --cached`）。解決順を local → factory → catalog に統一
+
+## 2026-12-09 00:56:33
+
+- `make settings` の保存先を `config/settings.local.json`（git 管理外）に分離。`config/settings.json` は工場出荷既定のみ
+- settings 経由のモデル選択は実行時 / ローカルのみ反映（`models.json` を汚さない）
+- `make-help.sh` は local → factory の順で locale を参照。`distclean` で local も削除
+
 ## 2026-12-09 00:50:19
 
 - 既定モデルを `qwen3.5-9b` に戻し、`config` / Pi 設定 / README / design / `pi_settings.py` DEFAULTS を同期

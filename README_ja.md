@@ -28,11 +28,14 @@ make run     # llama-server 起動後に Pi を起動
 ```bash
 make settings   # TUI: ↑/↓ 移動、←/→ 値変更、r 初期化、Enter 保存
 # 非対話:
+python3 scripts/pi_settings.py --set locale=ja
 python3 scripts/pi_settings.py --reset
 ```
 
-`config/settings.json` を編集します（表示言語、既定モデル、host/port、ctx、ngl、Pi テーマ）。  
-`r` で工場出荷時の既定値に戻し（その後 Enter で保存）、`--reset` は即反映します。  
+変更は **`config/settings.local.json`**（git 管理外）に保存されます。  
+工場出荷時の既定は `config/settings.json`（git 管理）に置きます。  
+項目: 表示言語、既定モデル、host/port、ctx、ngl、Pi テーマ。  
+`r` / `--reset` でローカルファイルを消し、工場出荷既定に戻します。  
 `make help` の表示言語もここで選んだ `en` / `ja` に従います。
 
 ## モデル切替
@@ -43,7 +46,7 @@ make models MODEL=gemma4-e4b       # 非対話で選択（未取得時は DL）
 make stop-server && make start-server   # 新しい重みでサーバを再読込
 ```
 
-選択すると `config/models.json` の `default` を更新し、`.run/model.env` と Pi 設定を同期します。重みが無い場合はダウンロードを尋ねます。カタログ: `config/models.json`。
+選択は **ローカルのみ** です（`config/settings.local.json` + `.run/model.env`、および生成される `.pi/agent` 設定。いずれも git 管理外）。工場出荷の `config/models.json` の `default` は変更しません。重みが無い場合はダウンロードを尋ねます。カタログ: `config/models.json`。
 
 | ID | Alias | サイズ（目安） | 備考 |
 | --- | --- | --- | --- |

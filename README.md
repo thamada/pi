@@ -28,11 +28,14 @@ make run     # start llama-server, then launch Pi
 ```bash
 make settings   # TUI: ↑/↓ move, ←/→ change, r reset defaults, Enter save
 # or non-interactive:
+python3 scripts/pi_settings.py --set locale=ja
 python3 scripts/pi_settings.py --reset
 ```
 
-Edits `config/settings.json` (language, default model, host/port, ctx, ngl, Pi theme).  
-`r` restores factory defaults in the form (then Enter to save).  
+Saves overrides to **`config/settings.local.json`** (gitignored).  
+Factory defaults stay in `config/settings.json` (tracked).  
+Fields: language, default model, host/port, ctx, ngl, Pi theme.  
+`r` / `--reset` clears the local file and reapplies factory defaults.  
 `make help` follows the selected display language (`en` / `ja`).
 
 ## Switch models
@@ -43,7 +46,7 @@ make models MODEL=gemma4-e4b       # non-interactive select (+ download if missi
 make stop-server && make start-server   # reload server with the new weights
 ```
 
-Selection updates `config/models.json` (`default`), syncs `.run/model.env` and Pi settings, then offers download when weights are absent. Catalog: `config/models.json`.
+Selection is **local only**: updates `config/settings.local.json` + `.run/model.env` and regenerates `.pi/agent` configs (all gitignored). Factory `config/models.json` `default` is unchanged. Offers download when weights are absent. Catalog: `config/models.json`.
 
 | ID | Alias | Size (approx.) | Notes |
 | --- | --- | --- | --- |
