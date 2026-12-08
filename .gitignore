@@ -1,0 +1,10 @@
+/.run/
+/bin/
+/models/*.gguf
+/models/*.partial
+/vendor/llama.cpp/
+node_modules/
+*.log
+.pi/agent/sessions/
+.pi/agent/auth.json
+.pi/agent/models-store.json

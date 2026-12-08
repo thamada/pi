@@ -1,0 +1,21 @@
+# 変更履歴
+
+> **注意**:
+>   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
+>   最も最新のものから順に並べて記入します。
+
+## 2026-12-08 20:47:26
+
+- `design.md` を現行実装に同期（`LLAMA_BUILD_TOOLS=ON` 必須、alias/`--jinja`、ctx=16384、`lib.sh`、Makefile ターゲット一覧）
+- GPU 名の `shlex` クォートと `~/.pi/agent` への設定複製を設計に明記
+
+## 2026-12-08 20:45:04
+
+- `make setup` / `make run` まで通し確認（RX 9060 XT / gfx1200 / ROCm HIP、VRAM 約 5.8GB 使用）
+- `llama-server` にモデル alias `Qwen3.5-9B-Q4_K_M` を付与し Pi から接続可能に
+
+## 2026-12-08 20:36:08
+
+- ローカル Pi + ROCm `llama-server` スタックを追加（`make setup` / `make run`）
+- `amd-smi` で AMD GPU（gfx）を検出し、HIP 最小ビルド（`llama-server` のみ / `GPU_TARGETS` 固定）
+- 既定モデルを `Qwen3.5-9B-Q4_K_M.gguf`（unsloth）に設定
