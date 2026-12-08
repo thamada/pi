@@ -36,7 +36,7 @@ deps:
 	    exit 1; \
 	  fi; \
 	  $$SUDO apt-get update -qq && \
-	  $$SUDO DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake build-essential nodejs npm pkg-config; \
+	  $$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake build-essential nodejs npm pkg-config; \
 	}
 	@command -v node >/dev/null || { echo "node missing"; exit 1; }
 	@command -v npm >/dev/null || { echo "npm missing"; exit 1; }

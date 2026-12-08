@@ -60,6 +60,7 @@
 
 | ターゲット | 内容 |
 | --- | --- |
+| `deps` | cmake 等が無ければ apt で導入。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。`node` / `npm` / `hipconfig` / `amd-smi` 必須 |
 | `setup` | deps → GPU → pinned build → Pi → default model 選択 |
 | `run` | server → Pi |
 | `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`） |
