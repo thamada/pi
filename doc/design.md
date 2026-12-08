@@ -66,7 +66,7 @@
 
 | 種別 | パス |
 | --- | --- |
-| 管理する | `Makefile` / `scripts/` / `doc/` / `.pi/agent/models.json` / `settings.json` |
+| 管理する | `README.md` / `Makefile` / `scripts/` / `doc/` / `.pi/agent/models.json` / `settings.json` |
 | 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json}` |
 
 - `clean` 後の復旧: `make build-server`（モデルは残る）
@@ -75,6 +75,7 @@
 ## 主要パス
 
 ```
+README.md
 Makefile
 .gitignore
 scripts/lib.sh
