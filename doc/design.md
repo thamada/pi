@@ -53,7 +53,7 @@
 
 操作:
 
-1. `make settings` → `scripts/pi_settings.py`（curses TUI）
+1. `make settings` → `scripts/pi_settings.py`（Sci-Fi HUD 風 curses TUI）
 2. ↑↓ で項目移動、←→ で値変更、`r` で工場出荷既定へ戻す（未保存）、Enter/`s` で保存
 3. 保存時 (`apply_settings`):
    - `config/settings.local.json` に工場出荷との差分のみ保存（差分なしなら削除）
@@ -62,6 +62,20 @@
    - `.run/settings.env` に `LLAMA_HOST` / `PORT` / `CTX` / `NGL` / `PI_LOCALE` を書き出し
 4. 非対話: `--show` / `--set key=value` / `--reset`（ローカル削除 + 工場出荷適用）
 5. `scripts/lib.sh` は起動時に `.run/settings.env` があれば source し、`LLAMA_BASE_URL` を `host:port` から再構成する
+
+### 設定 TUI 見た目
+
+- 二重線フレーム + `◆ PI / LLAMA · SYSTEM CONFIG` ヘッダ、ドットリーダー、値は `⟨ … ⟩`
+- ラベル列は **CJK 表示幅**（全角=2）でパディングし、日英どちらでも `⟨` 列を揃える
+- 配色（curses）:
+
+| 役割 | 色 |
+| --- | --- |
+| フレーム / 値ブラケット | シアン |
+| 選択行 | 黒文字 on シアン |
+| ブランドアクセント（`◆`） | グリーン |
+| 操作説明・リーダー・フッタ | グレー（`can_change_color` 時はカスタム RGB、不可時は白+dim） |
+| ステータス（reset 等） | ブラウン（同様にカスタム RGB、不可時は黄+dim） |
 
 ## モデル
 

@@ -27,6 +27,7 @@ import json
 import os
 import subprocess
 import sys
+import unicodedata
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -60,7 +61,9 @@ THEME_CHOICES = ["dark", "light"]
 
 I18N = {
     "en": {
-        "title": "Settings  (↑/↓ move, ←/→ change, r reset, Enter/s save, q quit)",
+        "brand": "PI / LLAMA",
+        "subtitle": "SYSTEM CONFIG",
+        "controls": "↑↓ navigate  ·  ←→ adjust  ·  r reset  ·  ⏎/s commit  ·  q abort",
         "locale": "Display language",
         "default_model": "Default model",
         "llama_host": "Server host",
@@ -68,16 +71,20 @@ I18N = {
         "llama_ctx": "Context size (-c)",
         "llama_ngl": "GPU layers (-ngl)",
         "pi_theme": "Pi theme",
-        "hint": "←/→ change value · r reset to defaults · Enter save to settings.local.json",
+        "hint": "Adjust parameters · local overrides → settings.local.json",
         "saved": "Settings saved (local)",
         "cancelled": "Cancelled (not saved)",
-        "reset": "Reset to factory defaults (not saved yet — press Enter to apply)",
+        "reset": "Factory defaults staged — press ⏎ to commit",
         "reset_done": "Local settings cleared; factory defaults applied",
         "locale_en": "English",
         "locale_ja": "Japanese",
+        "footer_local": "LOCAL LINK",
+        "footer_factory": "FACTORY BASE",
     },
     "ja": {
-        "title": "設定  (↑/↓ 移動, ←/→ 変更, r 初期化, Enter/s 保存, q 終了)",
+        "brand": "PI / LLAMA",
+        "subtitle": "SYSTEM CONFIG",
+        "controls": "↑↓ 移動  ·  ←→ 変更  ·  r 初期化  ·  ⏎/s 確定  ·  q 中止",
         "locale": "表示言語",
         "default_model": "デフォルトモデル",
         "llama_host": "サーバホスト",
@@ -85,13 +92,15 @@ I18N = {
         "llama_ctx": "コンテキスト長 (-c)",
         "llama_ngl": "GPU レイヤ数 (-ngl)",
         "pi_theme": "Pi テーマ",
-        "hint": "←/→ で値変更 · r で初期化 · Enter で settings.local.json に保存",
+        "hint": "パラメータを調整 · ローカル上書き → settings.local.json",
         "saved": "設定を保存しました（ローカル）",
         "cancelled": "キャンセル（未保存）",
-        "reset": "工場出荷時の既定値に戻しました（未保存 — Enter で反映）",
+        "reset": "工場出荷値をステージ済み — ⏎ で確定",
         "reset_done": "ローカル設定を削除し、工場出荷時の既定値を適用しました",
         "locale_en": "英語",
         "locale_ja": "日本語",
+        "footer_local": "LOCAL LINK",
+        "footer_factory": "FACTORY BASE",
     },
 }
 
@@ -99,6 +108,62 @@ I18N = {
 def t(locale: str, key: str) -> str:
     table = I18N.get(locale) or I18N["en"]
     return table.get(key) or I18N["en"].get(key, key)
+
+
+def disp_width(text: str) -> int:
+    """Terminal column width (CJK fullwidth = 2)."""
+    width = 0
+    for ch in text:
+        if unicodedata.east_asian_width(ch) in {"F", "W"}:
+            width += 2
+        elif unicodedata.category(ch) in {"Mn", "Me", "Cf"}:
+            continue
+        else:
+            width += 1
+    return width
+
+
+def pad_disp(text: str, width: int, align: str = "left", fill: str = " ") -> str:
+    cur = disp_width(text)
+    if cur >= width:
+        return clip_disp(text, width)
+    pad = width - cur
+    if align == "right":
+        return fill * pad + text
+    if align == "center":
+        left = pad // 2
+        return fill * left + text + fill * (pad - left)
+    return text + fill * pad
+
+
+def clip_disp(text: str, max_width: int) -> str:
+    if max_width <= 0:
+        return ""
+    out: list[str] = []
+    used = 0
+    for ch in text:
+        w = disp_width(ch)
+        if used + w > max_width:
+            break
+        out.append(ch)
+        used += w
+    if used < max_width:
+        # leave room unused rather than risk splitting a wide glyph
+        pass
+    return "".join(out)
+
+
+def put(stdscr: Any, y: int, x: int, text: str, attr: int = curses.A_NORMAL, max_cols: int | None = None) -> None:
+    height, width = stdscr.getmaxyx()
+    if y < 0 or y >= height or x >= width or x < 0:
+        return
+    limit = width - x - 1 if max_cols is None else min(max_cols, width - x - 1)
+    if limit <= 0:
+        return
+    try:
+        stdscr.addstr(y, x, clip_disp(text, limit), attr)
+    except curses.error:
+        pass
 
 
 def load_json(path: Path, fallback: dict[str, Any]) -> dict[str, Any]:
@@ -180,12 +245,12 @@ def cycle(choices: list[Any], current: Any, delta: int) -> Any:
 
 def format_value(key: str, value: Any, locale: str) -> str:
     if key == "locale":
-        return t(locale, "locale_en" if value == "en" else "locale_ja") + f" ({value})"
+        return t(locale, "locale_en" if value == "en" else "locale_ja") + f" · {value}"
     if key == "default_model":
         catalog = load_json(CATALOG_PATH, {"models": {}})
         meta = (catalog.get("models") or {}).get(str(value), {})
         alias = meta.get("alias") or value
-        return f"{value}  [{alias}]"
+        return f"{value} · {alias}"
     return str(value)
 
 
@@ -290,6 +355,12 @@ def adjust_field(settings: dict[str, Any], key: str, delta: int) -> None:
         settings[key] = cycle(THEME_CHOICES, settings.get(key, "dark"), delta)
 
 
+def _label_column_width(locale: str) -> int:
+    widths = [disp_width(t(locale, key)) for key in FIELD_ORDER]
+    # Keep English/Japanese both comfortable; min 20, pad a little.
+    return max(20, max(widths, default=20))
+
+
 def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
     draft = deepcopy(settings)
     idx = 0
@@ -298,35 +369,132 @@ def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
     def _draw(stdscr: Any) -> dict[str, Any] | None:
         nonlocal idx, draft, status_msg
         curses.curs_set(0)
-        if curses.has_colors():
+        color = curses.has_colors()
+        if color:
             curses.start_color()
             curses.use_default_colors()
-            curses.init_pair(1, curses.COLOR_BLACK, curses.COLOR_CYAN)
-            curses.init_pair(2, curses.COLOR_GREEN, -1)
-            curses.init_pair(3, curses.COLOR_YELLOW, -1)
+            # Sci-Fi HUD palette: cyan / gray / green / brown on default bg
+            curses.init_pair(1, curses.COLOR_CYAN, -1)       # frame / brand
+            curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_CYAN)  # selected row
+            curses.init_pair(3, curses.COLOR_WHITE, -1)      # primary text
+            # Gray (no COLOR_GRAY): custom RGB when possible, else white+dim
+            if curses.can_change_color():
+                curses.init_color(21, 520, 520, 520)          # neutral gray
+                curses.init_pair(4, 21, -1)                  # dim structure / controls
+            else:
+                curses.init_pair(4, curses.COLOR_WHITE, -1)
+            # Brown (no COLOR_BROWN in curses): custom RGB when possible, else dim yellow
+            if curses.can_change_color():
+                curses.init_color(20, 620, 380, 140)          # warm brown
+                curses.init_pair(5, 20, -1)                  # status / brown
+            else:
+                curses.init_pair(5, curses.COLOR_YELLOW, -1)
+            curses.init_pair(6, curses.COLOR_GREEN, -1)      # accent glyph
+            curses.init_pair(7, curses.COLOR_CYAN, -1)       # value brackets
+
+        A_FRAME = curses.color_pair(1) | curses.A_BOLD if color else curses.A_BOLD
+        A_SEL = curses.color_pair(2) | curses.A_BOLD if color else curses.A_REVERSE
+        A_TEXT = curses.color_pair(3) if color else curses.A_NORMAL
+        if color and curses.can_change_color():
+            A_DIM = curses.color_pair(4)
+        elif color:
+            A_DIM = curses.color_pair(4) | curses.A_DIM  # white+dim ≈ gray
+        else:
+            A_DIM = curses.A_DIM
+        if color and curses.can_change_color():
+            A_STATUS = curses.color_pair(5) | curses.A_BOLD
+        elif color:
+            A_STATUS = curses.color_pair(5) | curses.A_DIM  # yellowish → brownish fallback
+        else:
+            A_STATUS = curses.A_BOLD
+        A_ACCENT = curses.color_pair(6) | curses.A_BOLD if color else curses.A_BOLD
+        A_VALUE = curses.color_pair(7) if color else curses.A_NORMAL
+        A_HINT = A_DIM
 
         while True:
             locale = str(draft.get("locale", "en"))
             stdscr.erase()
             height, width = stdscr.getmaxyx()
-            stdscr.addnstr(0, 0, t(locale, "title"), max(0, width - 1), curses.A_BOLD)
+            inner = max(40, width - 2)
+            label_w = _label_column_width(locale)
 
+            # Outer frame
+            top = "╔" + "═" * (inner - 2) + "╗"
+            mid = "╠" + "═" * (inner - 2) + "╣"
+            bot = "╚" + "═" * (inner - 2) + "╝"
+            side = "║"
+
+            put(stdscr, 0, 0, top, A_FRAME)
+
+            # Header brand row
+            put(stdscr, 1, 0, side, A_FRAME)
+            brand = f"◆ {t(locale, 'brand')}"
+            sub = t(locale, "subtitle")
+            put(stdscr, 1, 2, brand, A_ACCENT)
+            put(stdscr, 1, 2 + disp_width(brand) + 2, f"·  {sub}", A_FRAME)
+            put(stdscr, 1, inner - 1, side, A_FRAME)
+
+            # Controls row
+            put(stdscr, 2, 0, side, A_FRAME)
+            put(stdscr, 2, 2, t(locale, "controls"), A_DIM)
+            put(stdscr, 2, inner - 1, side, A_FRAME)
+            put(stdscr, 3, 0, mid, A_FRAME)
+
+            # Field rows — marker is fixed 1-col so ⟨ column stays aligned
+            row0 = 4
             for i, key in enumerate(FIELD_ORDER):
-                row = i + 2
-                if row >= height - 3:
+                row = row0 + i
+                if row >= height - 4:
                     break
                 label = t(locale, key)
                 value = format_value(key, draft.get(key), locale)
-                line = f"{label:<22}  < {value} >"
-                attr = curses.A_NORMAL
-                if i == idx:
-                    attr = curses.color_pair(1) | curses.A_BOLD if curses.has_colors() else curses.A_REVERSE
-                stdscr.addnstr(row, 2, line, max(0, width - 3), attr)
+                selected = i == idx
+                marker = ">" if selected else " "
+                label_col = pad_disp(label, label_w, fill=" ")
+                leader_gap = 2
+                value_token = f"⟨ {value} ⟩"
+                fixed_prefix = f" {marker}  {label_col}" + (" " * leader_gap)
+                avail = inner - 4 - disp_width(fixed_prefix) - disp_width(value_token)
+                leaders = "·" * max(2, min(avail, 48)) if avail > 0 else "  "
+                line_body = pad_disp(
+                    clip_disp(fixed_prefix + leaders + value_token, inner - 4),
+                    inner - 4,
+                )
 
+                put(stdscr, row, 0, side, A_FRAME)
+                if selected:
+                    put(stdscr, row, 2, line_body, A_SEL)
+                else:
+                    cursor = 2
+                    left = f" {marker}  "
+                    put(stdscr, row, cursor, left, A_DIM)
+                    cursor += disp_width(left)
+                    put(stdscr, row, cursor, label_col, A_TEXT)
+                    cursor += label_w
+                    mid_lead = (" " * leader_gap) + leaders
+                    put(stdscr, row, cursor, mid_lead, A_DIM)
+                    cursor += disp_width(mid_lead)
+                    put(stdscr, row, cursor, value_token, A_VALUE)
+                put(stdscr, row, inner - 1, side, A_FRAME)
+
+            fields_end = row0 + len(FIELD_ORDER)
+            put(stdscr, fields_end, 0, mid, A_FRAME)
+
+            # Status / hint
             hint = status_msg or t(locale, "hint")
-            hint_attr = curses.color_pair(3) if status_msg and curses.has_colors() else curses.A_NORMAL
-            stdscr.addnstr(height - 2, 0, hint, max(0, width - 1), hint_attr)
-            stdscr.addnstr(height - 1, 0, str(LOCAL_SETTINGS_PATH), max(0, width - 1), curses.A_DIM)
+            hint_attr = A_STATUS if status_msg else A_HINT
+            put(stdscr, fields_end + 1, 0, side, A_FRAME)
+            put(stdscr, fields_end + 1, 2, "▸ " + hint, hint_attr)
+            put(stdscr, fields_end + 1, inner - 1, side, A_FRAME)
+
+            # Footer path
+            local_tag = t(locale, "footer_local") if LOCAL_SETTINGS_PATH.is_file() else t(locale, "footer_factory")
+            path_line = f"{local_tag}  ·  {LOCAL_SETTINGS_PATH if LOCAL_SETTINGS_PATH.is_file() else SETTINGS_PATH}"
+            put(stdscr, fields_end + 2, 0, side, A_FRAME)
+            put(stdscr, fields_end + 2, 2, path_line, A_DIM)
+            put(stdscr, fields_end + 2, inner - 1, side, A_FRAME)
+            put(stdscr, fields_end + 3, 0, bot, A_FRAME)
+
             stdscr.refresh()
 
             key = stdscr.getch()
