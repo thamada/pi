@@ -35,3 +35,11 @@ LLAMA_BASE_URL=http://127.0.0.1:9931 make run
 ```
 
 See `doc/design.md` for architecture details.
+
+## References
+
+Official Pi coding agent resources:
+
+- Website / docs: [https://pi.dev](https://pi.dev) · [https://docs.pi.dev](https://docs.pi.dev)
+- GitHub: [https://github.com/earendil-works/pi](https://github.com/earendil-works/pi)
+- npm: [@earendil-works/pi-coding-agent](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)
