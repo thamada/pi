@@ -23,6 +23,99 @@ make run     # start llama-server, then launch Pi
 | Model | `qwen3.5-9b` (`Qwen3.5-9B-Q4_K_M.gguf`) |
 | llama.cpp pin | `b12977` in `config/versions.env` (Qwen3.5 / Qwen4 capable) |
 
+## Architecture
+
+`make run` connects the local Pi coding agent to a ROCm-backed `llama-server`. Make and shell/Python scripts handle GPU detection, builds, settings, and model selection.
+
+### Runtime layout
+
+```mermaid
+flowchart LR
+  subgraph User["User"]
+    Make["Makefile<br/>setup / run / settings / models"]
+  end
+
+  subgraph Scripts["scripts/"]
+    Lib["lib.sh<br/>settings & model resolution"]
+    Detect["detect-gpu.sh"]
+    Build["build-llama-server.sh"]
+    Start["start-llama-server.sh"]
+    RunPi["run-pi.sh"]
+    SettingsTUI["pi_settings.py"]
+    ModelsTUI["pi_models.py"]
+  end
+
+  subgraph Runtime["Runtime"]
+    Pi["Pi coding agent<br/>.pi/agent/"]
+    Server["llama-server<br/>bin/llama-server"]
+    GPU["AMD GPU<br/>ROCm / HIP"]
+    Weights["models/*.gguf"]
+  end
+
+  Make --> SettingsTUI & ModelsTUI & Detect & Build & Start & RunPi
+  SettingsTUI & ModelsTUI & Start & RunPi --> Lib
+  Detect --> Build
+  Build --> Server
+  Start --> Server
+  RunPi --> Pi
+  Pi -->|"OpenAI-compatible API<br/>127.0.0.1:9931"| Server
+  Server --> GPU
+  Server --> Weights
+```
+
+### Config and state layers
+
+Factory defaults (tracked) are separate from local overrides (gitignored). Runtime resolution is last-wins.
+
+```mermaid
+flowchart TB
+  subgraph Tracked["Tracked (git)"]
+    SettingsFactory["config/settings.json<br/>factory defaults"]
+    ModelsCatalog["config/models.json<br/>model catalog"]
+    Versions["config/versions.env<br/>llama.cpp pin"]
+  end
+
+  subgraph Local["Local (gitignored)"]
+    SettingsLocal["config/settings.local.json<br/>delta overrides"]
+    SettingsEnv[".run/settings.env<br/>host/port/ctx/ngl"]
+    ModelEnv[".run/model.env<br/>selected model"]
+    PiAgent[".pi/agent/<br/>models.json / settings.json"]
+    ModelFiles["models/<br/>GGUF weights"]
+    Binary["bin/llama-server"]
+  end
+
+  SettingsFactory --> SettingsLocal
+  SettingsLocal --> SettingsEnv
+  SettingsLocal --> ModelEnv
+  ModelsCatalog --> ModelEnv
+  ModelEnv --> PiAgent
+  SettingsLocal --> PiAgent
+  Versions --> Binary
+```
+
+Model resolution order (`lib.sh`): `MODEL=` → `.run/model.env` → `settings.local.json` → `settings.json` → catalog `default`
+
+### `make run` flow
+
+```mermaid
+sequenceDiagram
+  participant U as User
+  participant M as make run
+  participant S as llama-server
+  participant P as Pi
+  participant G as AMD GPU
+
+  U->>M: make run
+  M->>S: start-server<br/>load settings & model
+  S->>G: HIP inference
+  M->>P: run-pi.sh
+  P->>S: chat / completions
+  S-->>P: streaming response
+  P-->>U: coding-agent TUI
+```
+
+See [`doc/design.md`](doc/design.md) for full design details.
+
 ## Settings
 
 ```bash
@@ -77,8 +170,6 @@ LLAMA_CPP_TAG=b12977 make build-server
 MODEL_REPO=... MODEL_FILE=... make model
 LLAMA_BASE_URL=http://127.0.0.1:9931 make run
 ```
-
-See `doc/design.md` for architecture details.
 
 ## References
 

@@ -24,6 +24,93 @@
 | `scripts/make-help.sh` | locale 連動の `make help`（local → factory） |
 | `Makefile` | セットアップ・起動・モデル切替・設定の入口 |
 
+概要図は `README.md` / `README_ja.md` のアーキテクチャ節にも掲載する（日英でラベルのみ差し替え）。
+
+### 実行時の構成
+
+```mermaid
+flowchart LR
+  subgraph User["ユーザー"]
+    Make["Makefile<br/>setup / run / settings / models"]
+  end
+
+  subgraph Scripts["scripts/"]
+    Lib["lib.sh<br/>設定・モデル解決"]
+    Detect["detect-gpu.sh"]
+    Build["build-llama-server.sh"]
+    Start["start-llama-server.sh"]
+    RunPi["run-pi.sh"]
+    SettingsTUI["pi_settings.py"]
+    ModelsTUI["pi_models.py"]
+  end
+
+  subgraph Runtime["実行時"]
+    Pi["Pi coding agent<br/>.pi/agent/"]
+    Server["llama-server<br/>bin/llama-server"]
+    GPU["AMD GPU<br/>ROCm / HIP"]
+    Weights["models/*.gguf"]
+  end
+
+  Make --> SettingsTUI & ModelsTUI & Detect & Build & Start & RunPi
+  SettingsTUI & ModelsTUI & Start & RunPi --> Lib
+  Detect --> Build
+  Build --> Server
+  Start --> Server
+  RunPi --> Pi
+  Pi -->|"OpenAI 互換 API<br/>127.0.0.1:9931"| Server
+  Server --> GPU
+  Server --> Weights
+```
+
+### 設定・状態のレイヤ
+
+工場出荷（git 管理）とローカル上書き（git 管理外）を分離。実行時は後勝ちで解決する。
+
+```mermaid
+flowchart TB
+  subgraph Tracked["git 管理"]
+    SettingsFactory["config/settings.json<br/>工場出荷設定"]
+    ModelsCatalog["config/models.json<br/>モデルカタログ"]
+    Versions["config/versions.env<br/>llama.cpp ピン"]
+  end
+
+  subgraph Local["git 管理外"]
+    SettingsLocal["config/settings.local.json<br/>差分上書き"]
+    SettingsEnv[".run/settings.env<br/>host/port/ctx/ngl"]
+    ModelEnv[".run/model.env<br/>選択中モデル"]
+    PiAgent[".pi/agent/<br/>models.json / settings.json"]
+    ModelFiles["models/<br/>GGUF 重み"]
+    Binary["bin/llama-server"]
+  end
+
+  SettingsFactory --> SettingsLocal
+  SettingsLocal --> SettingsEnv
+  SettingsLocal --> ModelEnv
+  ModelsCatalog --> ModelEnv
+  ModelEnv --> PiAgent
+  SettingsLocal --> PiAgent
+  Versions --> Binary
+```
+
+### `make run` の流れ
+
+```mermaid
+sequenceDiagram
+  participant U as ユーザー
+  participant M as make run
+  participant S as llama-server
+  participant P as Pi
+  participant G as AMD GPU
+
+  U->>M: make run
+  M->>S: start-server<br/>設定・モデルを読込
+  S->>G: HIP で推論
+  M->>P: run-pi.sh
+  P->>S: chat / completions
+  S-->>P: ストリーミング応答
+  P-->>U: コーディングエージェント TUI
+```
+
 ## GPU / ビルド方針
 
 1. `scripts/detect-gpu.sh` が `amd-smi` から `GPU_TARGETS` を取得（必要なら `rocminfo`）
