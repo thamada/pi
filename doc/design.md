@@ -20,6 +20,7 @@
 | `.run/model.env` | 選択中モデルの実行時状態 |
 | `.run/settings.env` | `make settings` 保存時の実行時上書き（`lib.sh` が source） |
 | `scripts/install-deps.sh` | `make deps` 本体。cmake 欠落時に apt 導入（TTY 時はスピナー） |
+| `scripts/setup-banner.sh` | `make setup` 完了時の Sci-Fi バナー（TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト） |
 | `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset` |
 | `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可） |
 | `scripts/make-help.sh` | locale 連動の `make help`（local → factory） |
@@ -40,6 +41,7 @@ flowchart LR
     Deps["install-deps.sh"]
     Detect["detect-gpu.sh"]
     Build["build-llama-server.sh"]
+    Banner["setup-banner.sh"]
     Start["start-llama-server.sh"]
     RunPi["run-pi.sh"]
     SettingsTUI["pi_settings.py"]
@@ -53,7 +55,7 @@ flowchart LR
     Weights["models/*.gguf"]
   end
 
-  Make --> Deps & SettingsTUI & ModelsTUI & Detect & Build & Start & RunPi
+  Make --> Deps & SettingsTUI & ModelsTUI & Detect & Build & Banner & Start & RunPi
   SettingsTUI & ModelsTUI & Start & RunPi --> Lib
   Detect --> Build
   Build --> Server
@@ -204,7 +206,7 @@ sequenceDiagram
 | ターゲット | 内容 |
 | --- | --- |
 | `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY 時は apt update / ダウンロード中にスピナーを出し、unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` を必須確認 |
-| `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL |
+| `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL → `scripts/setup-banner.sh`（完了バナー。`make run` 案内） |
 | `run` | server → Pi |
 | `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除 |
 | `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応 |

@@ -4,6 +4,12 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-09 13:15:11
+
+- `make setup` 完了メッセージを `scripts/setup-banner.sh` に置き換え（Sci-Fi ネオン枠バナー、`>>> make run <<<` 案内）
+- TTY かつ `NO_COLOR` 未設定時のみ ANSI 色。非 TTY / `NO_COLOR` 時は素テキスト
+- `design.md` の構成表・実行時図・`setup` 仕様を同期
+
 ## 2026-12-09 12:57:25
 
 - `make deps` の apt 処理を `scripts/install-deps.sh` に切り出し（Makefile はスクリプト呼び出しのみ）

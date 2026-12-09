@@ -35,7 +35,7 @@ install-pi: deps
 
 setup: deps detect-gpu build-server install-pi
 	@python3 $(ROOT)/scripts/pi_models.py --select "$$(python3 -c 'import json; print(json.load(open("$(ROOT)/config/models.json"))["default"])')" --download
-	@echo "Setup complete. Run: make run"
+	@$(ROOT)/scripts/setup-banner.sh
 
 start-server:
 	@$(ROOT)/scripts/start-llama-server.sh
