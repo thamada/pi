@@ -3,7 +3,7 @@ SHELL := /bin/bash
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 export PATH := $(ROOT)/bin:$(shell command -v npm >/dev/null 2>&1 && npm prefix -g)/bin:$(PATH)
 
-.PHONY: help deps detect-gpu build-server model models settings install-pi setup start-server stop-server status run clean distclean
+.PHONY: help deps detect-gpu build-server model models settings install-pi setup usagi start-server stop-server status run clean distclean
 
 help:
 	@$(ROOT)/scripts/make-help.sh
@@ -40,6 +40,9 @@ setup:
 	@$(MAKE) PI_SKIP_NEXT_STEP=1 deps detect-gpu build-server install-pi
 	@PI_SKIP_NEXT_STEP=1 python3 $(ROOT)/scripts/pi_models.py --select "$$(python3 -c 'import json; print(json.load(open("$(ROOT)/config/models.json"))["default"])')" --download
 	@$(ROOT)/scripts/next-step-banner.sh "SETUP COMPLETE" "All systems online." "make run"
+
+usagi:
+	@$(ROOT)/scripts/install-deps.sh preview
 
 start-server:
 	@$(ROOT)/scripts/start-llama-server.sh

@@ -4,6 +4,20 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-10 02:04:16
+
+- `design.md`: `install-deps.sh` 構成表に `preview`（`make usagi`）と回転ポーズ（正面→横→後ろ→正面、dizzy）を明記
+
+## 2026-12-10 02:00:47
+
+- `make usagi`: `install-deps.sh preview` でセットアップと同じうさぎを Ctrl+C まで再生。apt は走らない
+- `make help`（日英）と `design.md` の Makefile 仕様を同期
+
+## 2026-12-10 01:58:18
+
+- `scripts/install-deps.sh`: うさぎの待機アニメに、正面から横・後ろ（しっぽ）を経由して正面へ戻る回転を追加。回り終わりは目を回す
+- `design.md` の `install-deps.sh` / `deps` 仕様を同期
+
 ## 2026-12-10 01:52:45
 
 - `next-step-banner.sh`: locale 連動（local → factory）。呼び出し側の英語文言を `ja` 時に既知フレーズへ置換

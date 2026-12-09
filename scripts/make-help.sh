@@ -17,6 +17,7 @@ if [[ "${LOCALE}" == "ja" ]]; then
   cat <<'EOF'
 ターゲット:
   make setup              - 依存導入 + GPU検出 + ピン留めビルド + 既定モデル + Pi
+  make usagi              - うさぎアニメーションを再生（Ctrl+C で終了）
   make run                - llama-server (ROCm) 起動後に Pi を起動
   make settings           - 設定TUI（言語 / 既定モデル / host・port・ctx・ngl、rで初期化）
   make detect-gpu         - amd-smi で AMD GPU 情報を表示
@@ -40,6 +41,7 @@ else
   cat <<'EOF'
 Targets:
   make setup              - deps + GPU + pinned llama-server + default model + Pi
+  make usagi              - play the setup bunny animation (Ctrl+C to stop)
   make run                - start llama-server (ROCm) then launch Pi
   make settings           - settings TUI (language / model / host,port,ctx,ngl; r=reset)
   make detect-gpu         - show AMD GPU info from amd-smi

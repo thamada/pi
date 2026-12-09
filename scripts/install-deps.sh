@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install build deps via apt when cmake / ngrok are missing.
-# On a TTY, a hopping bunny plays until apt reaches unpack/configure output.
+# On a TTY, a bunny hops and spins until apt reaches unpack/configure output.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,7 +25,8 @@ if [[ -t 1 && "${TERM:-}" != "dumb" ]]; then
   use_spinner=1
 fi
 
-# Poses: sit, blush, kyun (<3), blink, ear wiggles, crouch, rise, air, drop, land.
+# Poses: sit, blush, kyun (<3), blink, ear wiggles, crouch, rise, air, drop, land,
+# plus an in-place spin (turn, side, back with a cotton tail, dizzy).
 bunny_fill() {
   local -n _rows="$1"
   local pose="$2"
@@ -150,6 +151,76 @@ bunny_fill() {
         '  ~    ~    '
       )
       ;;
+    turn_l)
+      _rows=(
+        '            '
+        '            '
+        ' (\__/)     '
+        " (='.<)     "
+        '  (")       '
+        '    ..      '
+      )
+      ;;
+    side_l)
+      _rows=(
+        '            '
+        '            '
+        '   (\       '
+        '  (o<)      '
+        '   (")      '
+        '    ..      '
+      )
+      ;;
+    back)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        ' (     )    '
+        '  ( oo )    '
+        '    ..      '
+      )
+      ;;
+    back2)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        ' (     )    '
+        ' (  oo  )   '
+        '    ..      '
+      )
+      ;;
+    side_r)
+      _rows=(
+        '            '
+        '            '
+        '       /)   '
+        '      (o>)  '
+        '      (")   '
+        '    ..      '
+      )
+      ;;
+    turn_r)
+      _rows=(
+        '            '
+        '            '
+        '   (\__/)   '
+        "   (>'.=)   "
+        '    (")     '
+        '    ..      '
+      )
+      ;;
+    dizzy)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        ' ( @.@ )    '
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
     *)
       _rows=(
         '            '
@@ -262,7 +333,15 @@ start_spinner() {
       'air:0.11'
       'drop:0.08'
       'land:0.12'
-      'sit:0.16'
+      'sit:0.10'
+      'turn_l:0.07'
+      'side_l:0.09'
+      'back:0.08'
+      'back2:0.10'
+      'side_r:0.09'
+      'turn_r:0.07'
+      'dizzy:0.18'
+      'sit:0.12'
       'blush:0.10'
       'kyun:0.20'
       'blink:0.08'
@@ -279,6 +358,13 @@ start_spinner() {
     done
   ) &
   spinner_pid=$!
+}
+
+preview_bunny() {
+  start_spinner "Downloading packages..."
+  if [[ -n "${spinner_pid}" ]]; then
+    wait "${spinner_pid}" || true
+  fi
 }
 
 trap stop_spinner EXIT
@@ -348,6 +434,11 @@ run_apt_install() {
   fi
   return "${ec}"
 }
+
+if [[ "${1:-}" == "preview" ]]; then
+  preview_bunny
+  exit 0
+fi
 
 if ! command -v cmake >/dev/null 2>&1; then
   log "Installing build deps..."
