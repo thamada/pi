@@ -4,6 +4,13 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-10 01:49:07
+
+- `pi_models.py`: 欠落重みの DL 確認を Sci-Fi ネオン枠（`ask_download`）に刷新。locale 連動（en/ja）、CJK 桁揃え、`NO_COLOR` / 非 TTY 対応
+- `pi_settings.py`: 対話 TUI 保存時に `download_mode=ask`（欠落時は DL 確認）。`--set` / `--apply` / `--reset` は従来どおり `--no-download`
+- ask 同期時は次ステップバナーを `pi_models` 側に任せ、settings 側の二重表示を回避
+- `design.md` の設定操作・モデル切替・DL 確認 UI・Makefile 仕様を同期
+
 ## 2026-12-09 15:23:00
 
 - `design.md` の `deps` 仕様を精緻化（`TERM=dumb` ではうさぎ非表示、256 色時は淡いピンク系）

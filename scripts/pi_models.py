@@ -21,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+import unicodedata
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -236,12 +237,73 @@ def print_list(catalog: dict[str, Any]) -> None:
             print(f"  {notes}")
 
 
-def ask_yes_no(prompt: str, default_yes: bool = True) -> bool:
-    suffix = " [Y/n] " if default_yes else " [y/N] "
+def _use_color() -> bool:
+    return sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+
+
+def _ansi() -> dict[str, str]:
+    if not _use_color():
+        return {key: "" for key in ("cyan", "magenta", "green", "yellow", "dim", "reset")}
+    return {
+        "cyan": "\033[1;96m",
+        "magenta": "\033[1;95m",
+        "green": "\033[1;92m",
+        "yellow": "\033[1;93m",
+        "dim": "\033[2;36m",
+        "reset": "\033[0m",
+    }
+
+
+def disp_width(text: str) -> int:
+    """Terminal column width (CJK fullwidth = 2)."""
+    width = 0
+    for ch in text:
+        if unicodedata.east_asian_width(ch) in {"F", "W"}:
+            width += 2
+        elif unicodedata.category(ch) in {"Mn", "Me", "Cf"}:
+            continue
+        else:
+            width += 1
+    return width
+
+
+def active_locale() -> str:
+    """Display language: local settings, then factory settings."""
+    for path in (LOCAL_SETTINGS_PATH, SETTINGS_PATH):
+        if not path.is_file():
+            continue
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        locale = str(data.get("locale") or "en")
+        if locale in {"en", "ja"}:
+            return locale
+    return "en"
+
+
+def _print_neon_rows(rows: list[tuple[str, list[tuple[str, str]]]]) -> None:
+    """Print a cyan frame. Each row is (plain_text, [(text, color), ...])."""
+    c = _ansi()
+    inner = 54
+    for plain, _segments in rows:
+        inner = max(inner, disp_width(plain))
+    border = "═" * inner
+    print()
+    print(f"{c['cyan']}╔{border}╗{c['reset']}")
+    for plain, segments in rows:
+        pad = " " * max(0, inner - disp_width(plain))
+        body = "".join(f"{color}{text}{c['reset']}" for text, color in segments)
+        print(f"{c['cyan']}║{c['reset']}{body}{pad}{c['cyan']}║{c['reset']}")
+    print(f"{c['cyan']}╚{border}╝{c['reset']}")
+
+
+def _read_yes_no(prompt: str, default_yes: bool, *, invalid: str) -> bool:
     while True:
         try:
-            raw = input(prompt + suffix).strip().lower()
+            raw = input(prompt).strip().lower()
         except EOFError:
+            print()
             return default_yes
         if not raw:
             return default_yes
@@ -249,7 +311,97 @@ def ask_yes_no(prompt: str, default_yes: bool = True) -> bool:
             return True
         if raw in {"n", "no"}:
             return False
-        print("Please answer y or n.")
+        c = _ansi()
+        print(f"  {c['yellow']}{invalid}{c['reset']}")
+
+
+def ask_yes_no(prompt: str, default_yes: bool = True) -> bool:
+    suffix = " [Y/n] " if default_yes else " [y/N] "
+    invalid = (
+        "認識できない信号です — y または n"
+        if active_locale() == "ja"
+        else "unrecognized signal — answer y or n"
+    )
+    return _read_yes_no(prompt + suffix, default_yes, invalid=invalid)
+
+
+def ask_download(
+    model_id: str,
+    alias: str,
+    size_text: str,
+    *,
+    size_known: bool = True,
+    default_yes: bool = True,
+) -> bool:
+    """Sci-fi confirmation before downloading missing weights."""
+    c = _ansi()
+    ja = active_locale() == "ja"
+    if ja:
+        title = "ダウンロード要求"
+        channel_label = "チャンネル"
+        payload_label = "ペイロード"
+        ask = "ダウンロードを開始しますか？"
+        engage = "開始"
+        abort = "中止"
+        confirm = "ダウンロードを確認"
+        invalid = "認識できない信号です — y または n"
+        payload_value = f"{size_text} のダウンロード" if size_known else "サイズ不明"
+    else:
+        title = "DOWNLOAD REQUEST"
+        channel_label = "Channel"
+        payload_label = "Payload"
+        ask = "Initiate transfer?"
+        engage = "engage"
+        abort = "abort"
+        confirm = "confirm transfer"
+        invalid = "unrecognized signal — answer y or n"
+        payload_value = f"{size_text} download" if size_known else "size unknown"
+
+    label_w = max(disp_width(channel_label), disp_width(payload_label))
+
+    def field(label: str, value: str) -> str:
+        gap = label_w - disp_width(label) + 2
+        return f"  {label}{' ' * gap}{value}"
+
+    target = alias or model_id
+    channel = field(channel_label, model_id)
+    payload = field(payload_label, payload_value)
+    yes_key, no_key = ("[Y]", "[n]") if default_yes else ("[y]", "[N]")
+    yes_color = c["green"] if default_yes else c["yellow"]
+    no_color = c["yellow"] if default_yes else c["green"]
+    choice_plain = f"     {yes_key} {engage}     {no_key} {abort}"
+    choice_segments = [
+        ("     ", ""),
+        (yes_key, yes_color),
+        (f" {engage}     ", c["dim"]),
+        (no_key, no_color),
+        (f" {abort}", c["dim"]),
+    ]
+    if default_yes:
+        prompt = (
+            f"  {c['green']}▸{c['reset']} {c['yellow']}{confirm}{c['reset']} "
+            f"[{c['green']}Y{c['reset']}/n] "
+        )
+    else:
+        prompt = (
+            f"  {c['green']}▸{c['reset']} {c['yellow']}{confirm}{c['reset']} "
+            f"[y/{c['green']}N{c['reset']}] "
+        )
+
+    rows: list[tuple[str, list[tuple[str, str]]]] = [
+        (
+            f"  * {title} *",
+            [("  * ", c["magenta"]), (title, c["magenta"]), (" *", c["magenta"])],
+        ),
+        (f"  {target}", [("  ", ""), (target, c["dim"])]),
+        (channel, [("  ", ""), (channel_label, c["dim"]), (channel[2 + len(channel_label) :], c["dim"])]),
+        (payload, [("  ", ""), (payload_label, c["dim"]), (payload[2 + len(payload_label) :], c["dim"])]),
+        ("", []),
+        (f"  {ask}", [("  ", ""), (ask, c["yellow"])]),
+        (choice_plain, choice_segments),
+    ]
+    _print_neon_rows(rows)
+    return _read_yes_no(prompt, default_yes, invalid=invalid)
 
 
 def curses_select(entries: list[dict[str, Any]], current_id: str) -> str | None:
@@ -362,8 +514,12 @@ def apply_model(model_id: str, download_mode: str, *, update_catalog: bool = Fal
         elif download_mode == "no":
             do_download = False
         else:
-            do_download = ask_yes_no(
-                f"Download the selected model now ({size_label})?",
+            size_bytes, size_source = entry_size_bytes(entry)
+            do_download = ask_download(
+                model_id,
+                str(entry.get("alias") or ""),
+                format_bytes(size_bytes),
+                size_known=size_source != "unknown",
                 default_yes=True,
             )
 

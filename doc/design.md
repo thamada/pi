@@ -22,8 +22,8 @@
 | `scripts/install-deps.sh` | `make deps` 本体。`cmake` / `ngrok` 欠落時に apt 導入（TTY かつ `TERM≠dumb` で跳ねるうさぎ。`NO_COLOR` で無色。ngrok は公式 apt リポジトリ） |
 | `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
 | `scripts/setup-banner.sh` | 互換ラッパ。`next-step-banner.sh "SETUP COMPLETE" … "make run"` を呼ぶ |
-| `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。保存後に次ステップバナー |
-| `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可）。選択後に次ステップバナー |
+| `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。対話保存時は欠落重みの DL 確認（ask）。保存後に次ステップバナー |
+| `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可）。欠落時は Sci-Fi DL 確認枠。選択後に次ステップバナー |
 | `scripts/make-help.sh` | locale 連動の `make help`（local → factory） |
 | `Makefile` | セットアップ・起動・モデル切替・設定の入口 |
 
@@ -164,7 +164,8 @@ sequenceDiagram
 2. ↑↓ で項目移動、←→ で値変更、`r` で工場出荷既定へ戻す（未保存）、Enter/`s` で保存
 3. 保存時 (`apply_settings`):
    - `config/settings.local.json` に工場出荷との差分のみ保存（差分なしなら削除）
-   - `pi_models.py --select … --no-download` でローカル選択のみ更新（`models.json` は触らない）
+   - モデル同期は `download_mode` で制御: 対話 TUI 保存は `ask`（欠落時に `pi_models` の DL 確認）、`--set` / `--apply` / `--reset` は `no`（`--no-download`）
+   - `models.json` は触らない。ask 時は次ステップバナーを `pi_models` 側に任せ、settings 側は出さない
    - Pi の theme を `.pi/agent/settings.json`（および `~/.pi/agent/settings.json` があれば）へ反映
    - `.run/settings.env` に `LLAMA_HOST` / `PORT` / `CTX` / `NGL` / `PI_LOCALE` を書き出し
 4. 非対話: `--show` / `--set key=value` / `--reset`（ローカル削除 + 工場出荷適用）
@@ -202,11 +203,19 @@ sequenceDiagram
 1. `make models` → `scripts/pi_models.py`（curses TUI: ↑↓←→ / Enter / q）
 2. 選択後: `settings.local.json` の `default_model` + `.run/model.env` + `.pi/agent/{models,settings}.json` を更新
 3. `config/models.json` の `default` は触らない（メンテ用に `--update-catalog` でのみ更新可）
-4. 重みが無ければ **ダウンロードするか Y/n**（非対話は `--download` / `--no-download`）
+4. 重みが無ければ **Sci-Fi ネオン枠の DL 確認**（`ask_download`）。locale は local → factory（`en` / `ja`）。TTY かつ `NO_COLOR` 未設定時のみ色付き。非対話は `--download` / `--no-download`
 5. `make models MODEL=<id>` は非対話ショートカット（欠落時は自動 DL）
 6. 稼働中サーバがあれば再起動が必要（`make stop-server && make start-server`）
 
 解決順（`lib.sh`）: `MODEL=` → `.run/model.env` → `settings.local.json` → `settings.json` → カタログ `default`
+
+### ダウンロード確認 UI
+
+対話で重み欠落時に表示（`pi_models.ask_download`）:
+
+- シアン二重線枠。タイトル / チャンネル（モデル ID）/ ペイロード（サイズ）/ engage・abort
+- ラベル列は CJK 表示幅で揃え、日英どちらでも枠内を整列
+- `make settings` の対話保存からも同じ確認へ到達（`download_mode=ask`）
 
 ## 実行時
 
@@ -224,8 +233,8 @@ sequenceDiagram
 | `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。`ngrok` が無ければ公式 apt リポジトリ（`ngrok-agent.s3.amazonaws.com`）を追加して導入（`curl` 必須）。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY かつ `TERM≠dumb` のとき apt update / ダウンロード中に跳ねるうさぎを出し（`NO_COLOR` 時は無色、256 色端末では淡いピンク系）、非 TTY / `TERM=dumb` は1行メッセージ。unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` / `ngrok` を必須確認 |
 | `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL（子工程は `PI_SKIP_NEXT_STEP=1`）→ `next-step-banner.sh`（`SETUP COMPLETE` / `make run`） |
 | `run` | server → Pi |
-| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除。保存後に次ステップバナー |
-| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応。選択後に次ステップバナー（未 DL なら `make model`） |
+| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除。対話保存時は欠落重みの DL 確認。保存後に次ステップバナー（ask 同期時は `pi_models` 側） |
+| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応。欠落時は Sci-Fi DL 確認。選択後に次ステップバナー（未 DL なら `make model`） |
 | `model` | 選択中モデルの重み DL（`download-model.sh`）。完了後に次ステップバナー |
 | `help` | local → factory の locale に応じた日英ヘルプ（`make-help.sh`） |
 | `status` | settings / GPU / pin / model / server / binaries |

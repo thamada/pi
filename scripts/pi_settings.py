@@ -8,7 +8,7 @@ Controls:
   ↑/↓     move between settings
   ←/→     change the selected value
   r       reset all values to factory defaults (in-memory; then Enter to save)
-  Enter   save & apply (model sync / Pi theme)
+  Enter   save & apply (model sync / Pi theme; ask to download if missing)
   s       save & apply
   q / Esc quit without saving
 
@@ -300,8 +300,16 @@ def local_overrides(settings: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in settings.items() if factory.get(key) != value}
 
 
-def apply_settings(settings: dict[str, Any], *, persist_local: bool = True) -> None:
+def apply_settings(
+    settings: dict[str, Any],
+    *,
+    persist_local: bool = True,
+    download_mode: str = "no",
+) -> bool:
     """Persist local settings (optional) and sync runtime / Pi config.
+
+    download_mode: "no" | "yes" | "ask" (passed through to pi_models.py).
+    Returns True when model sync used ask mode (pi_models owns the next-step banner).
 
     Does not modify git-tracked config/models.json; runtime selection goes to
     .run/model.env via pi_models.py.
@@ -315,6 +323,7 @@ def apply_settings(settings: dict[str, Any], *, persist_local: bool = True) -> N
     else:
         clear_local_settings()
 
+    model_synced_ask = False
     model_id = settings.get("default_model")
     catalog = load_json(CATALOG_PATH, {"models": {}})
     if model_id in (catalog.get("models") or {}):
@@ -324,18 +333,20 @@ def apply_settings(settings: dict[str, Any], *, persist_local: bool = True) -> N
         env["LLAMA_NGL"] = str(settings.get("llama_ngl", DEFAULTS["llama_ngl"]))
         env["LLAMA_HOST"] = str(settings.get("llama_host", DEFAULTS["llama_host"]))
         env["LLAMA_PORT"] = str(settings.get("llama_port", DEFAULTS["llama_port"]))
-        subprocess.run(
-            [
-                sys.executable,
-                str(PI_MODELS_PY),
-                "--select",
-                str(model_id),
-                "--no-download",
-            ],
-            check=False,
-            env=env,
-            cwd=str(ROOT),
-        )
+        cmd = [
+            sys.executable,
+            str(PI_MODELS_PY),
+            "--select",
+            str(model_id),
+        ]
+        if download_mode == "yes":
+            cmd.append("--download")
+        elif download_mode == "ask":
+            model_synced_ask = True
+        else:
+            cmd.append("--no-download")
+            env["PI_SKIP_NEXT_STEP"] = "1"
+        subprocess.run(cmd, check=False, env=env, cwd=str(ROOT))
 
     # Sync Pi theme if settings file exists/writable
     theme = settings.get("pi_theme", "dark")
@@ -365,6 +376,7 @@ def apply_settings(settings: dict[str, Any], *, persist_local: bool = True) -> N
         + "\n",
         encoding="utf-8",
     )
+    return model_synced_ask
 
 
 FIELD_ORDER = [
@@ -643,11 +655,14 @@ def main(argv: list[str] | None = None) -> int:
         print("[pi-settings]", t(str(settings.get("locale", "en")), "cancelled"))
         return 130
 
-    apply_settings(result, persist_local=True)
+    # Interactive TUI save: ask to download missing weights. Other entry points keep --no-download.
+    model_ask = apply_settings(result, persist_local=True, download_mode="ask")
     locale = str(result.get("locale", "en"))
     print("[pi-settings]", t(locale, "saved"))
     print_settings(result)
-    show_settings_next_step(locale)
+    # When ask mode synced a model, pi_models already printed the next-step banner.
+    if not model_ask:
+        show_settings_next_step(locale)
     return 0
 
 
