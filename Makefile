@@ -9,24 +9,7 @@ help:
 	@$(ROOT)/scripts/make-help.sh
 
 deps:
-	@command -v cmake >/dev/null || { \
-	  echo "Installing build deps..."; \
-	  if [ "$$(id -u)" -eq 0 ]; then \
-	    SUDO=""; \
-	  elif command -v sudo >/dev/null; then \
-	    SUDO="sudo"; \
-	  else \
-	    echo "Need root or sudo to install cmake build-essential nodejs npm pkg-config"; \
-	    exit 1; \
-	  fi; \
-	  $$SUDO apt-get update -qq && \
-	  $$SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq cmake build-essential nodejs npm pkg-config; \
-	}
-	@command -v node >/dev/null || { echo "node missing"; exit 1; }
-	@command -v npm >/dev/null || { echo "npm missing"; exit 1; }
-	@command -v hipconfig >/dev/null || { echo "hipconfig missing (install ROCm)"; exit 1; }
-	@command -v amd-smi >/dev/null || { echo "amd-smi missing"; exit 1; }
-	@echo "deps OK"
+	@$(ROOT)/scripts/install-deps.sh
 
 detect-gpu:
 	@$(ROOT)/scripts/detect-gpu.sh

@@ -4,6 +4,13 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-09 12:57:25
+
+- `make deps` の apt 処理を `scripts/install-deps.sh` に切り出し（Makefile はスクリプト呼び出しのみ）
+- TTY 時は apt update / パッケージ取得中にスピナー表示、unpack/configure 以降は apt 出力を表示。失敗時は抑制行をダンプ
+- root / sudo 解決と必須コマンド確認（`node` / `npm` / `hipconfig` / `amd-smi`）は従来どおり
+- `design.md` の構成表・実行時図・`deps` 仕様を同期
+
 ## 2026-12-09 01:54:57
 
 - `README.md` / `README_ja.md` にアーキテクチャ節を追加（Mermaid: 実行時構成 / 設定・状態レイヤ / `make run` シーケンス）
