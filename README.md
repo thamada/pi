@@ -37,8 +37,10 @@ flowchart LR
 
   subgraph Scripts["scripts/"]
     Lib["lib.sh<br/>settings & model resolution"]
+    Deps["install-deps.sh"]
     Detect["detect-gpu.sh"]
     Build["build-llama-server.sh"]
+    Banner["next-step-banner.sh"]
     Start["start-llama-server.sh"]
     RunPi["run-pi.sh"]
     SettingsTUI["pi_settings.py"]
@@ -52,7 +54,8 @@ flowchart LR
     Weights["models/*.gguf"]
   end
 
-  Make --> SettingsTUI & ModelsTUI & Detect & Build & Start & RunPi
+  Make --> Deps & SettingsTUI & ModelsTUI & Detect & Build & Banner & Start & RunPi
+  SettingsTUI & ModelsTUI --> Banner
   SettingsTUI & ModelsTUI & Start & RunPi --> Lib
   Detect --> Build
   Build --> Server
@@ -154,6 +157,9 @@ Selection is **local only**: updates `config/settings.local.json` + `.run/model.
 
 | Command | Description |
 | --- | --- |
+| `make help` | Localized help (`en` / `ja` from settings) |
+| `make deps` | Install missing build deps / ngrok via apt (TTY shows hopping bunny) |
+| `make usagi` | Preview the setup bunny animation (Ctrl+C to stop; no apt) |
 | `make settings` | Settings TUI (language, model, host/port/ctx/ngl, theme) |
 | `make status` | Settings / GPU / pin / model / server status |
 | `make build-server` | Rebuild llama-server at the pinned tag |

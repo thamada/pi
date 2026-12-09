@@ -37,8 +37,10 @@ flowchart LR
 
   subgraph Scripts["scripts/"]
     Lib["lib.sh<br/>設定・モデル解決"]
+    Deps["install-deps.sh"]
     Detect["detect-gpu.sh"]
     Build["build-llama-server.sh"]
+    Banner["next-step-banner.sh"]
     Start["start-llama-server.sh"]
     RunPi["run-pi.sh"]
     SettingsTUI["pi_settings.py"]
@@ -52,7 +54,8 @@ flowchart LR
     Weights["models/*.gguf"]
   end
 
-  Make --> SettingsTUI & ModelsTUI & Detect & Build & Start & RunPi
+  Make --> Deps & SettingsTUI & ModelsTUI & Detect & Build & Banner & Start & RunPi
+  SettingsTUI & ModelsTUI --> Banner
   SettingsTUI & ModelsTUI & Start & RunPi --> Lib
   Detect --> Build
   Build --> Server
@@ -154,6 +157,9 @@ make stop-server && make start-server   # 新しい重みでサーバを再読�
 
 | コマンド | 説明 |
 | --- | --- |
+| `make help` | 設定の表示言語に応じたヘルプ（`en` / `ja`） |
+| `make deps` | 不足しているビルド依存 / ngrok を apt で導入（TTY 時は跳ねるうさぎ） |
+| `make usagi` | セットアップ時のうさぎアニメを再生（Ctrl+C で終了。apt は走らない） |
 | `make settings` | 設定 TUI（言語、モデル、host/port/ctx/ngl、テーマ） |
 | `make status` | 設定 / GPU / ピン / モデル / サーバの状態 |
 | `make build-server` | ピン留めタグで llama-server を再ビルド |
