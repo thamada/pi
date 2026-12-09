@@ -20,7 +20,7 @@
 | `.run/model.env` | 選択中モデルの実行時状態 |
 | `.run/settings.env` | `make settings` 保存時の実行時上書き（`lib.sh` が source） |
 | `scripts/install-deps.sh` | `make deps` 本体。`cmake` / `ngrok` 欠落時に apt 導入（TTY かつ `TERM≠dumb` で跳ねるうさぎ。`NO_COLOR` で無色。ngrok は公式 apt リポジトリ） |
-| `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
+| `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。locale 連動（local → factory）、CJK 桁揃え。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
 | `scripts/setup-banner.sh` | 互換ラッパ。`next-step-banner.sh "SETUP COMPLETE" … "make run"` を呼ぶ |
 | `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。対話保存時は欠落重みの DL 確認（ask）。保存後に次ステップバナー |
 | `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可）。欠落時は Sci-Fi DL 確認枠。選択後に次ステップバナー |
@@ -75,6 +75,8 @@ flowchart LR
 | 項目 | 仕様 |
 | --- | --- |
 | 本体 | `scripts/next-step-banner.sh <TITLE> <STATUS> <NEXT_CMD>` |
+| locale | `settings.local.json` → `settings.json`（`make help` と同じ順）。呼び出し側は英語文言を渡し、`ja` 時は既知フレーズを日本語へ置換 |
+| 桁揃え | 枠幅は端末カラム幅（CJK 全角=2）で計算。日本語でも枠がずれない |
 | 色 | TTY かつ `NO_COLOR` 未設定時のみ ANSI。それ以外は素テキスト |
 | 抑制 | 環境変数 `PI_SKIP_NEXT_STEP` が非空なら表示しない（複合ターゲットの二重表示防止） |
 | サーバ稼働時 | `/health` が生きていれば再読込案内（`make stop-server && make start-server`） |
