@@ -19,7 +19,7 @@
 | `config/settings.local.json` | `make settings` のローカル上書き（git 管理外） |
 | `.run/model.env` | 選択中モデルの実行時状態 |
 | `.run/settings.env` | `make settings` 保存時の実行時上書き（`lib.sh` が source） |
-| `scripts/install-deps.sh` | `make deps` 本体。`cmake` / `ngrok` 欠落時に apt 導入（TTY 時はスピナー。ngrok は公式 apt リポジトリ） |
+| `scripts/install-deps.sh` | `make deps` 本体。`cmake` / `ngrok` 欠落時に apt 導入（TTY かつ `TERM≠dumb` で跳ねるうさぎ。`NO_COLOR` で無色。ngrok は公式 apt リポジトリ） |
 | `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
 | `scripts/setup-banner.sh` | 互換ラッパ。`next-step-banner.sh "SETUP COMPLETE" … "make run"` を呼ぶ |
 | `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。保存後に次ステップバナー |
@@ -221,7 +221,7 @@ sequenceDiagram
 
 | ターゲット | 内容 |
 | --- | --- |
-| `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。`ngrok` が無ければ公式 apt リポジトリ（`ngrok-agent.s3.amazonaws.com`）を追加して導入（`curl` 必須）。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY 時は apt update / ダウンロード中にスピナーを出し、unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` / `ngrok` を必須確認 |
+| `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。`ngrok` が無ければ公式 apt リポジトリ（`ngrok-agent.s3.amazonaws.com`）を追加して導入（`curl` 必須）。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY かつ `TERM≠dumb` のとき apt update / ダウンロード中に跳ねるうさぎを出し（`NO_COLOR` 時は無色、256 色端末では淡いピンク系）、非 TTY / `TERM=dumb` は1行メッセージ。unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` / `ngrok` を必須確認 |
 | `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL（子工程は `PI_SKIP_NEXT_STEP=1`）→ `next-step-banner.sh`（`SETUP COMPLETE` / `make run`） |
 | `run` | server → Pi |
 | `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除。保存後に次ステップバナー |

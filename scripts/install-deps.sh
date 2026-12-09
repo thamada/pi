@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Install build deps via apt when cmake / ngrok are missing.
-# Shows a spinner until apt reaches unpack/configure output.
+# On a TTY, a hopping bunny plays until apt reaches unpack/configure output.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,18 +9,214 @@ source "${ROOT_DIR}/scripts/lib.sh"
 
 PKGS=(cmake build-essential nodejs npm pkg-config)
 
+# Each pose is 6 lines x 12 columns. Line index 3 anchors the status text.
+BUNNY_LINES=6
+BUNNY_MSG_ROW=3
+
 spinner_pid=""
+spinner_rows=0
+spinner_colored=0
 use_spinner=0
-[[ -t 1 ]] && use_spinner=1
+bunny_color=""
+heart_color=""
+star_color=""
+shadow_color=""
+if [[ -t 1 && "${TERM:-}" != "dumb" ]]; then
+  use_spinner=1
+fi
+
+# Poses: sit, blush, kyun (<3), blink, ear wiggles, crouch, rise, air, drop, land.
+bunny_fill() {
+  local -n _rows="$1"
+  local pose="$2"
+  case "${pose}" in
+    blush)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        " (>'.'<)    "
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
+    kyun)
+      _rows=(
+        '            '
+        '    <3      '
+        '  (\__/)    '
+        " (>'.'<)    "
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
+    blink)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        " (='-'=)    "
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
+    wiggle_l)
+      _rows=(
+        '            '
+        '            '
+        ' (\__/)     '
+        " (='.'=)    "
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
+    wiggle_r)
+      _rows=(
+        '            '
+        '            '
+        '   (\__/)   '
+        " (='.'=)    "
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
+    crouch)
+      _rows=(
+        '            '
+        '            '
+        '  (___)     '
+        " (='-'=)    "
+        '(")___(")   '
+        '   ....     '
+      )
+      ;;
+    rise)
+      _rows=(
+        '            '
+        '  (\__/)    '
+        " (='^'=)    "
+        '  (")(")    '
+        '            '
+        '    ..      '
+      )
+      ;;
+    air)
+      _rows=(
+        '  (\__/)    '
+        " (>'^'<)    "
+        '  (")(")    '
+        '            '
+        '            '
+        '    ..      '
+      )
+      ;;
+    air_l)
+      _rows=(
+        '* (\__/)    '
+        " (>'^'<)    "
+        '  (")(")    '
+        '            '
+        '            '
+        '    ..      '
+      )
+      ;;
+    air_r)
+      _rows=(
+        '  (\__/) *  '
+        " (>'^'<)    "
+        '  (")(")    '
+        '            '
+        '            '
+        '    ..      '
+      )
+      ;;
+    drop)
+      _rows=(
+        '            '
+        '  (\__/)    '
+        " (='o'=)    "
+        '  (")(")    '
+        '            '
+        '    ..      '
+      )
+      ;;
+    land)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        " (>'^'<)    "
+        '~(")(")~    '
+        '  ~    ~    '
+      )
+      ;;
+    *)
+      _rows=(
+        '            '
+        '            '
+        '  (\__/)    '
+        " (='.'=)    "
+        ' (")_(")    '
+        '    ..      '
+      )
+      ;;
+  esac
+}
+
+draw_bunny_frame() {
+  local pose="$1"
+  local msg="$2"
+  local -a rows=()
+  local i row suffix
+  bunny_fill rows "${pose}"
+  for i in "${!rows[@]}"; do
+    row="${rows[$i]}"
+    if [[ "${i}" -eq "${BUNNY_MSG_ROW}" ]]; then
+      suffix="  ${msg}"
+    else
+      suffix=""
+    fi
+    printf '\r\033[2K' >&2
+    if [[ -z "${bunny_color}" ]]; then
+      printf '%s' "${row}" >&2
+    elif [[ "${row}" != *'('* && ( "${row}" == *'..'* || "${row}" == *'~'* ) ]]; then
+      printf '%s%s' "${shadow_color}" "${row}" >&2
+    elif [[ "${row}" == *'<3'* ]]; then
+      printf '%s%s%s<3%s%s' \
+        "${bunny_color}" "${row%%<3*}" "${heart_color}" "${bunny_color}" "${row#*<3}" >&2
+    elif [[ "${row}" == *'*'* ]]; then
+      printf '%s%s%s*%s%s' \
+        "${bunny_color}" "${row%%\**}" "${star_color}" "${bunny_color}" "${row#*\*}" >&2
+    else
+      printf '%s%s' "${bunny_color}" "${row}" >&2
+    fi
+    if [[ -n "${bunny_color}" ]]; then
+      printf '\033[0m' >&2
+    fi
+    printf '%s\n' "${suffix}" >&2
+  done
+  printf '\033[%dA' "${#rows[@]}" >&2
+}
 
 stop_spinner() {
-  if [[ -n "${spinner_pid}" ]]; then
-    kill "${spinner_pid}" 2>/dev/null || true
-    wait "${spinner_pid}" 2>/dev/null || true
-    spinner_pid=""
+  local pid="${spinner_pid}"
+  spinner_pid=""
+  if [[ -n "${pid}" ]]; then
+    kill "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
   fi
-  if [[ "${use_spinner}" -eq 1 ]]; then
-    printf '\r\033[K' >&2
+  local rows="${spinner_rows}"
+  spinner_rows=0
+  if [[ "${rows}" -gt 0 ]]; then
+    local i
+    for ((i = 0; i < rows; i++)); do
+      printf '\r\033[2K\n' >&2
+    done
+    printf '\033[%dA\033[?25h' "${rows}" >&2
+    if [[ "${spinner_colored}" -eq 1 ]]; then
+      printf '\033[0m' >&2
+    fi
+    spinner_colored=0
   fi
 }
 
@@ -31,19 +227,63 @@ start_spinner() {
     printf '%s\n' "${msg}" >&2
     return 0
   fi
+  spinner_rows="${BUNNY_LINES}"
+  if [[ -z "${NO_COLOR:-}" ]]; then
+    spinner_colored=1
+  fi
   (
-    local frames=('|' '/' '-' '\\')
-    local i=0
+    bunny_color=""
+    heart_color=""
+    star_color=""
+    shadow_color=""
+    if [[ -z "${NO_COLOR:-}" ]]; then
+      bunny_color=$'\033[95m'
+      heart_color=$'\033[91m'
+      star_color=$'\033[93m'
+      shadow_color=$'\033[2m'
+      if command -v tput >/dev/null 2>&1; then
+        color_count="$(tput colors 2>/dev/null || true)"
+        if [[ "${color_count}" =~ ^[0-9]+$ && "${color_count}" -ge 256 ]]; then
+          bunny_color=$'\033[38;5;218m'
+          heart_color=$'\033[38;5;205m'
+          star_color=$'\033[38;5;222m'
+          shadow_color=$'\033[38;5;245m'
+        fi
+      fi
+    fi
+    printf '\033[?25l' >&2
+    hop=(
+      'sit:0.14'
+      'crouch:0.10'
+      'rise:0.08'
+      'air:0.11'
+      'air_l:0.13'
+      'air_r:0.13'
+      'air:0.11'
+      'drop:0.08'
+      'land:0.12'
+      'sit:0.16'
+      'blush:0.10'
+      'kyun:0.20'
+      'blink:0.08'
+      'wiggle_l:0.07'
+      'wiggle_r:0.07'
+      'sit:0.12'
+    )
+    i=0
     while true; do
-      printf '\r[%s] %s' "${frames[i]}" "${msg}" >&2
-      i=$(( (i + 1) % ${#frames[@]} ))
-      sleep 0.1
+      step="${hop[i]}"
+      draw_bunny_frame "${step%%:*}" "${msg}"
+      sleep "${step#*:}"
+      i=$(( (i + 1) % ${#hop[@]} ))
     done
   ) &
   spinner_pid=$!
 }
 
 trap stop_spinner EXIT
+trap 'stop_spinner; trap - INT; kill -s INT "$$"' INT
+trap 'stop_spinner; trap - TERM; kill -s TERM "$$"' TERM
 
 resolve_sudo() {
   if [[ "$(id -u)" -eq 0 ]]; then
