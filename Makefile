@@ -16,6 +16,9 @@ detect-gpu:
 
 build-server: deps
 	@$(ROOT)/scripts/build-llama-server.sh
+	@if [ -z "$(PI_SKIP_NEXT_STEP)" ]; then \
+	  $(ROOT)/scripts/next-step-banner.sh "BUILD COMPLETE" "llama-server binary ready." "make run"; \
+	fi
 
 model:
 	@$(ROOT)/scripts/download-model.sh
@@ -33,9 +36,10 @@ settings:
 install-pi: deps
 	@$(ROOT)/scripts/install-pi.sh
 
-setup: deps detect-gpu build-server install-pi
-	@python3 $(ROOT)/scripts/pi_models.py --select "$$(python3 -c 'import json; print(json.load(open("$(ROOT)/config/models.json"))["default"])')" --download
-	@$(ROOT)/scripts/setup-banner.sh
+setup:
+	@$(MAKE) PI_SKIP_NEXT_STEP=1 deps detect-gpu build-server install-pi
+	@PI_SKIP_NEXT_STEP=1 python3 $(ROOT)/scripts/pi_models.py --select "$$(python3 -c 'import json; print(json.load(open("$(ROOT)/config/models.json"))["default"])')" --download
+	@$(ROOT)/scripts/next-step-banner.sh "SETUP COMPLETE" "All systems online." "make run"
 
 start-server:
 	@$(ROOT)/scripts/start-llama-server.sh
@@ -68,11 +72,14 @@ run: start-server
 clean: stop-server
 	rm -rf $(ROOT)/bin $(ROOT)/vendor $(ROOT)/.run
 	@find $(ROOT) -maxdepth 2 -type f -name '*.log' -delete 2>/dev/null || true
-	@echo "Cleaned build artifacts (models retained). Rebuild with: make build-server"
+	@if [ -z "$(PI_SKIP_NEXT_STEP)" ]; then \
+	  $(ROOT)/scripts/next-step-banner.sh "CLEAN COMPLETE" "Build artifacts removed (models kept)." "make build-server"; \
+	fi
 
-distclean: clean
+distclean:
+	@$(MAKE) PI_SKIP_NEXT_STEP=1 clean
 	rm -rf $(ROOT)/models $(ROOT)/.pi/agent/bin $(ROOT)/.pi/agent/sessions
 	rm -f $(ROOT)/.pi/agent/auth.json $(ROOT)/.pi/agent/models-store.json
 	rm -f $(ROOT)/.pi/agent/models.json $(ROOT)/.pi/agent/settings.json
 	rm -f $(ROOT)/config/settings.local.json
-	@echo "Removed models, local settings, and Pi local agent state. Full restore: make setup"
+	@$(ROOT)/scripts/next-step-banner.sh "DISTCLEAN COMPLETE" "Full local reset finished." "make setup"

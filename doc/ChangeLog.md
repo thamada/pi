@@ -4,6 +4,13 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-09 14:38:51
+
+- 次ステップ案内を共通化: `scripts/next-step-banner.sh <TITLE> <STATUS> <NEXT_CMD>`
+- `setup-banner.sh` は互換ラッパ化。`make setup` / `build-server` / `clean` / `distclean`、`download-model.sh`、`pi_models.py`、`pi_settings.py` から利用
+- `PI_SKIP_NEXT_STEP` で複合ターゲットの二重バナーを抑制。サーバ稼働時は再起動案内、停止時は `make run` 等
+- `design.md` の構成表・実行時図・次ステップ節・Makefile 仕様を同期
+
 ## 2026-12-09 13:15:11
 
 - `make setup` 完了メッセージを `scripts/setup-banner.sh` に置き換え（Sci-Fi ネオン枠バナー、`>>> make run <<<` 案内）

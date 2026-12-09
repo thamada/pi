@@ -8,6 +8,18 @@ source "${ROOT_DIR}/scripts/lib.sh"
 ensure_dirs
 load_model_selection
 
+show_model_next_step() {
+  local status="$1"
+  [[ -n "${PI_SKIP_NEXT_STEP:-}" ]] && return 0
+  if server_healthy; then
+    "${ROOT_DIR}/scripts/next-step-banner.sh" "MODEL READY" \
+      "Server running — reload weights." \
+      "make stop-server && make start-server"
+  else
+    "${ROOT_DIR}/scripts/next-step-banner.sh" "MODEL READY" "${status}" "make run"
+  fi
+}
+
 if model_files_present; then
   if [[ -f "${MODEL_PATH}" ]]; then
     SIZE="$(du -h "${MODEL_PATH}" | awk '{print $1}')"
@@ -15,6 +27,7 @@ if model_files_present; then
   else
     log "Model files already present under ${MODEL_DIR}"
   fi
+  show_model_next_step "Weights available locally."
   exit 0
 fi
 
@@ -57,3 +70,4 @@ log "Model ready: ${MODEL_PATH} ($(du -h "${MODEL_PATH}" | awk '{print $1}'))"
 if [[ "$(wc -w <<<"${MODEL_FILES}")" -gt 1 ]]; then
   log "Shards: ${MODEL_FILES}"
 fi
+show_model_next_step "Weights available locally."

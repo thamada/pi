@@ -41,6 +41,7 @@ LOCAL_SETTINGS_PATH = Path(
 CATALOG_PATH = Path(os.environ.get("MODELS_CATALOG", ROOT / "config" / "models.json"))
 PI_SETTINGS_PATH = ROOT / ".pi" / "agent" / "settings.json"
 PI_MODELS_PY = ROOT / "scripts" / "pi_models.py"
+NEXT_STEP_BANNER = ROOT / "scripts" / "next-step-banner.sh"
 
 DEFAULTS: dict[str, Any] = {
     "locale": "en",
@@ -108,6 +109,45 @@ I18N = {
 def t(locale: str, key: str) -> str:
     table = I18N.get(locale) or I18N["en"]
     return table.get(key) or I18N["en"].get(key, key)
+
+
+def server_is_healthy() -> bool:
+    try:
+        import urllib.request
+
+        host = os.environ.get("LLAMA_HOST", "127.0.0.1")
+        port = os.environ.get("LLAMA_PORT", "9931")
+        base = os.environ.get("LLAMA_BASE_URL", f"http://{host}:{port}")
+        urllib.request.urlopen(base + "/health", timeout=1)
+        return True
+    except Exception:
+        return False
+
+
+def show_next_step(title: str, status: str, next_cmd: str) -> None:
+    if os.environ.get("PI_SKIP_NEXT_STEP"):
+        return
+    subprocess.run(
+        [str(NEXT_STEP_BANNER), title, status, next_cmd],
+        check=False,
+        cwd=str(ROOT),
+    )
+
+
+def show_settings_next_step(locale: str) -> None:
+    if server_is_healthy():
+        show_next_step(
+            "SETTINGS SAVED",
+            "Server running — restart to apply runtime changes.",
+            "make stop-server && make start-server",
+        )
+    else:
+        status = (
+            "ローカル設定を反映しました。"
+            if locale == "ja"
+            else "Local overrides committed."
+        )
+        show_next_step("SETTINGS SAVED", status, "make run")
 
 
 def disp_width(text: str) -> int:
@@ -567,8 +607,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.reset:
         settings = factory_defaults()
         apply_settings(settings, persist_local=False)
-        print("[pi-settings]", t(str(settings.get("locale", "en")), "reset_done"))
+        locale = str(settings.get("locale", "en"))
+        print("[pi-settings]", t(locale, "reset_done"))
         print_settings(settings)
+        show_settings_next_step(locale)
         return 0
 
     if args.show and not args.set and not args.apply:
@@ -578,13 +620,17 @@ def main(argv: list[str] | None = None) -> int:
     if args.set:
         settings.update(parse_set_args(args.set))
         apply_settings(settings, persist_local=True)
-        print("[pi-settings]", t(str(settings.get("locale", "en")), "saved"))
+        locale = str(settings.get("locale", "en"))
+        print("[pi-settings]", t(locale, "saved"))
         print_settings(settings)
+        show_settings_next_step(locale)
         return 0
 
     if args.apply:
         apply_settings(settings, persist_local=True)
-        print("[pi-settings]", t(str(settings.get("locale", "en")), "saved"))
+        locale = str(settings.get("locale", "en"))
+        print("[pi-settings]", t(locale, "saved"))
+        show_settings_next_step(locale)
         return 0
 
     if not sys.stdin.isatty() or not sys.stdout.isatty():
@@ -598,8 +644,10 @@ def main(argv: list[str] | None = None) -> int:
         return 130
 
     apply_settings(result, persist_local=True)
-    print("[pi-settings]", t(str(result.get("locale", "en")), "saved"))
+    locale = str(result.get("locale", "en"))
+    print("[pi-settings]", t(locale, "saved"))
     print_settings(result)
+    show_settings_next_step(locale)
     return 0
 
 

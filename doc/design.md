@@ -20,9 +20,10 @@
 | `.run/model.env` | 選択中モデルの実行時状態 |
 | `.run/settings.env` | `make settings` 保存時の実行時上書き（`lib.sh` が source） |
 | `scripts/install-deps.sh` | `make deps` 本体。cmake 欠落時に apt 導入（TTY 時はスピナー） |
-| `scripts/setup-banner.sh` | `make setup` 完了時の Sci-Fi バナー（TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト） |
-| `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset` |
-| `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可） |
+| `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
+| `scripts/setup-banner.sh` | 互換ラッパ。`next-step-banner.sh "SETUP COMPLETE" … "make run"` を呼ぶ |
+| `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。保存後に次ステップバナー |
+| `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可）。選択後に次ステップバナー |
 | `scripts/make-help.sh` | locale 連動の `make help`（local → factory） |
 | `Makefile` | セットアップ・起動・モデル切替・設定の入口 |
 
@@ -41,7 +42,7 @@ flowchart LR
     Deps["install-deps.sh"]
     Detect["detect-gpu.sh"]
     Build["build-llama-server.sh"]
-    Banner["setup-banner.sh"]
+    Banner["next-step-banner.sh"]
     Start["start-llama-server.sh"]
     RunPi["run-pi.sh"]
     SettingsTUI["pi_settings.py"]
@@ -56,6 +57,7 @@ flowchart LR
   end
 
   Make --> Deps & SettingsTUI & ModelsTUI & Detect & Build & Banner & Start & RunPi
+  SettingsTUI & ModelsTUI --> Banner
   SettingsTUI & ModelsTUI & Start & RunPi --> Lib
   Detect --> Build
   Build --> Server
@@ -65,6 +67,20 @@ flowchart LR
   Server --> GPU
   Server --> Weights
 ```
+
+### 次ステップバナー
+
+操作完了後に「次に打つコマンド」を統一表示する。
+
+| 項目 | 仕様 |
+| --- | --- |
+| 本体 | `scripts/next-step-banner.sh <TITLE> <STATUS> <NEXT_CMD>` |
+| 色 | TTY かつ `NO_COLOR` 未設定時のみ ANSI。それ以外は素テキスト |
+| 抑制 | 環境変数 `PI_SKIP_NEXT_STEP` が非空なら表示しない（複合ターゲットの二重表示防止） |
+| サーバ稼働時 | `/health` が生きていれば再読込案内（`make stop-server && make start-server`） |
+| サーバ停止時 | 多くの場合 `make run`（未 DL 時は `make model`、`distclean` 後は `make setup` など） |
+
+主な呼び出し: `make setup` / `build-server` / `clean` / `distclean`、`download-model.sh`、`pi_models.py`、`pi_settings.py`。`setup` / `distclean` は子ターゲットに `PI_SKIP_NEXT_STEP=1` を渡し、最後のバナーだけ出す。
 
 ### 設定・状態のレイヤ
 
@@ -206,14 +222,15 @@ sequenceDiagram
 | ターゲット | 内容 |
 | --- | --- |
 | `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY 時は apt update / ダウンロード中にスピナーを出し、unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` を必須確認 |
-| `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL → `scripts/setup-banner.sh`（完了バナー。`make run` 案内） |
+| `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL（子工程は `PI_SKIP_NEXT_STEP=1`）→ `next-step-banner.sh`（`SETUP COMPLETE` / `make run`） |
 | `run` | server → Pi |
-| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除 |
-| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応 |
+| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除。保存後に次ステップバナー |
+| `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応。選択後に次ステップバナー（未 DL なら `make model`） |
+| `model` | 選択中モデルの重み DL（`download-model.sh`）。完了後に次ステップバナー |
 | `help` | local → factory の locale に応じた日英ヘルプ（`make-help.sh`） |
 | `status` | settings / GPU / pin / model / server / binaries |
-| `build-server` | ピン留め HIP ビルド |
-| `clean` / `distclean` | 生成物削除（後者はモデル・`settings.local.json`・生成された `.pi/agent/{models,settings}.json` も） |
+| `build-server` | ピン留め HIP ビルド。完了後に次ステップバナー（`make run`）。`setup` 配下では抑制 |
+| `clean` / `distclean` | 生成物削除（後者はモデル・`settings.local.json`・生成された `.pi/agent/{models,settings}.json` も）。完了後に次ステップバナー（`clean`→`make build-server`、`distclean`→`make setup`。`distclean` は `clean` のバナーを抑制） |
 
 ## 成果物と git 管理
 

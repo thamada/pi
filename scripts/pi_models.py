@@ -36,6 +36,7 @@ LOCAL_SETTINGS_PATH = Path(
 MODEL_DIR = Path(os.environ.get("MODEL_DIR", ROOT / "models"))
 LIB_SH = ROOT / "scripts" / "lib.sh"
 DOWNLOAD_SH = ROOT / "scripts" / "download-model.sh"
+NEXT_STEP_BANNER = ROOT / "scripts" / "next-step-banner.sh"
 
 
 def load_catalog() -> dict[str, Any]:
@@ -189,7 +190,29 @@ write_pi_model_config
 def download_model(model_id: str) -> None:
     env = os.environ.copy()
     env["MODEL"] = model_id
+    env["PI_SKIP_NEXT_STEP"] = "1"
     subprocess.run(["bash", str(DOWNLOAD_SH)], check=True, env=env, cwd=str(ROOT))
+
+
+def server_is_healthy() -> bool:
+    try:
+        import urllib.request
+
+        base = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:9931")
+        urllib.request.urlopen(base + "/health", timeout=1)
+        return True
+    except Exception:
+        return False
+
+
+def show_next_step(title: str, status: str, next_cmd: str) -> None:
+    if os.environ.get("PI_SKIP_NEXT_STEP"):
+        return
+    subprocess.run(
+        [str(NEXT_STEP_BANNER), title, status, next_cmd],
+        check=False,
+        cwd=str(ROOT),
+    )
 
 
 def print_list(catalog: dict[str, Any]) -> None:
@@ -325,42 +348,48 @@ def apply_model(model_id: str, download_mode: str, *, update_catalog: bool = Fal
         print(f"[pi-models] Updated factory catalog default in {CATALOG_PATH}")
     bash_apply_selection(model_id)
 
+    weights_ready = False
     if model_present(entry):
         size, _ = entry_size_bytes(entry)
         print(f"[pi-models] Weights present: {path} ({format_bytes(size)})")
-        return 0
-
-    size_label = entry_size_label(entry)
-    print(f"[pi-models] Weights missing: {path} ({size_label})")
-    do_download = False
-    if download_mode == "yes":
-        do_download = True
-    elif download_mode == "no":
+        weights_ready = True
+    else:
+        size_label = entry_size_label(entry)
+        print(f"[pi-models] Weights missing: {path} ({size_label})")
         do_download = False
-    else:
-        do_download = ask_yes_no(
-            f"Download the selected model now ({size_label})?",
-            default_yes=True,
+        if download_mode == "yes":
+            do_download = True
+        elif download_mode == "no":
+            do_download = False
+        else:
+            do_download = ask_yes_no(
+                f"Download the selected model now ({size_label})?",
+                default_yes=True,
+            )
+
+        if do_download:
+            print(
+                f"[pi-models] Downloading {entry.get('repo')}/{entry.get('file')} ({size_label}) ..."
+            )
+            download_model(model_id)
+            print("[pi-models] Download finished")
+            weights_ready = True
+        else:
+            show_next_step(
+                "MODEL SELECTED",
+                f"Weights not downloaded ({model_id}).",
+                "make model",
+            )
+            return 0
+
+    if weights_ready and server_is_healthy():
+        show_next_step(
+            "MODEL READY",
+            "Server running — reload weights.",
+            "make stop-server && make start-server",
         )
-
-    if do_download:
-        print(f"[pi-models] Downloading {entry.get('repo')}/{entry.get('file')} ({size_label}) ...")
-        download_model(model_id)
-        print("[pi-models] Download finished")
-    else:
-        print("[pi-models] Skipped download. Run later: make model")
-        print("            Or: make models MODEL=%s" % model_id)
-
-    # Reminder if server already running
-    try:
-        import urllib.request
-
-        base = os.environ.get("LLAMA_BASE_URL", "http://127.0.0.1:9931")
-        urllib.request.urlopen(base + "/health", timeout=1)
-        print("[pi-models] llama-server is running; restart to load the new model:")
-        print("            make stop-server && make start-server")
-    except Exception:
-        pass
+    elif weights_ready:
+        show_next_step("MODEL READY", f"Selected {model_id}.", "make run")
     return 0
 
 
