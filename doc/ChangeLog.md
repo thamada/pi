@@ -4,6 +4,12 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-09 14:44:40
+
+- `scripts/install-deps.sh`: `ngrok` 欠落時に公式 apt リポジトリを追加して導入（`curl` 必須）
+- 導入後の必須確認に `ngrok` を追加
+- `design.md` の `install-deps.sh` / `deps` 仕様を同期
+
 ## 2026-12-09 14:38:51
 
 - 次ステップ案内を共通化: `scripts/next-step-banner.sh <TITLE> <STATUS> <NEXT_CMD>`

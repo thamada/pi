@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install build deps via apt when cmake is missing.
+# Install build deps via apt when cmake / ngrok are missing.
 # Shows a spinner until apt reaches unpack/configure output.
 set -euo pipefail
 
@@ -116,8 +116,22 @@ if ! command -v cmake >/dev/null 2>&1; then
   run_apt_install
 fi
 
+if ! command -v ngrok >/dev/null 2>&1; then
+  log "Installing ngrok..."
+  command -v curl >/dev/null 2>&1 || die "curl missing (needed to install ngrok)"
+  PKGS=(ngrok)
+  resolve_sudo
+  curl -sSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc \
+    | "${SUDO[@]}" tee /etc/apt/trusted.gpg.d/ngrok.asc >/dev/null
+  echo "deb https://ngrok-agent.s3.amazonaws.com bookworm main" \
+    | "${SUDO[@]}" tee /etc/apt/sources.list.d/ngrok.list >/dev/null
+  run_apt_update
+  run_apt_install
+fi
+
 command -v node >/dev/null 2>&1 || die "node missing"
 command -v npm >/dev/null 2>&1 || die "npm missing"
 command -v hipconfig >/dev/null 2>&1 || die "hipconfig missing (install ROCm)"
 command -v amd-smi >/dev/null 2>&1 || die "amd-smi missing"
+command -v ngrok >/dev/null 2>&1 || die "ngrok missing"
 log "deps OK"
