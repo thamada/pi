@@ -158,7 +158,7 @@ Selection is **local only**: updates `config/settings.local.json` + `.run/model.
 | Command | Description |
 | --- | --- |
 | `make help` | Localized help (`en` / `ja` from settings) |
-| `make deps` | Install missing build deps / ngrok via apt (TTY shows hopping bunny) |
+| `make deps` | Install missing build deps / ngrok via apt, and cloudflared from GitHub Releases if missing (TTY shows hopping bunny) |
 | `make usagi` | Preview the setup bunny animation (Ctrl+C to stop; no apt) |
 | `make settings` | Settings TUI (language, model, host/port/ctx/ngl, theme) |
 | `make status` | Settings / GPU / pin / model / server status |

@@ -19,7 +19,7 @@
 | `config/settings.local.json` | `make settings` のローカル上書き（git 管理外） |
 | `.run/model.env` | 選択中モデルの実行時状態 |
 | `.run/settings.env` | `make settings` 保存時の実行時上書き（`lib.sh` が source） |
-| `scripts/install-deps.sh` | `make deps` 本体 / `make usagi`（引数 `preview`）。`cmake` / `ngrok` 欠落時に apt 導入（TTY かつ `TERM≠dumb` で跳ねてくるっと回るうさぎ＝正面→横→後ろ（しっぽ）→正面、終わりに目を回す。`NO_COLOR` で無色。ngrok は公式 apt リポジトリ）。`preview` は apt なしで同じアニメを Ctrl+C まで再生 |
+| `scripts/install-deps.sh` | `make deps` 本体 / `make usagi`（引数 `preview`）。`cmake` / `ngrok` 欠落時に apt 導入（TTY かつ `TERM≠dumb` で跳ねてくるっと回るうさぎ＝正面→横→後ろ（しっぽ）→正面、終わりに目を回す。`NO_COLOR` で無色。ngrok は公式 apt リポジトリ）。`cloudflared` 欠落時は GitHub Releases の最新 Linux バイナリを一時ファイルへ取得し、`/usr/local/bin/cloudflared` へ `0755` で配置（`curl` 必須、`uname -m` で資産を選択、導入後に `--version`）。既存ならスキップ。`preview` は apt なしで同じアニメを Ctrl+C まで再生 |
 | `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。locale 連動（local → factory）、CJK 桁揃え。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
 | `scripts/setup-banner.sh` | 互換ラッパ。`next-step-banner.sh "SETUP COMPLETE" … "make run"` を呼ぶ |
 | `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。対話保存時は欠落重みの DL 確認（ask）。保存後に次ステップバナー |
@@ -233,8 +233,8 @@ sequenceDiagram
 | ターゲット | 内容 |
 | --- | --- |
 | `usagi` | `scripts/install-deps.sh preview`。`deps` と同じ跳ねて回るうさぎを Ctrl+C まで再生。非 TTY / `TERM=dumb` は1行メッセージ。apt は走らない |
-| `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。`ngrok` が無ければ公式 apt リポジトリ（`ngrok-agent.s3.amazonaws.com`）を追加して導入（`curl` 必須）。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY かつ `TERM≠dumb` のとき apt update / ダウンロード中に、跳ねてくるっと回るうさぎを出し（`NO_COLOR` 時は無色、256 色端末では淡いピンク系）、非 TTY / `TERM=dumb` は1行メッセージ。unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` / `ngrok` を必須確認 |
-| `setup` | deps → GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL（子工程は `PI_SKIP_NEXT_STEP=1`）→ `next-step-banner.sh`（`SETUP COMPLETE` / `make run`） |
+| `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。`ngrok` が無ければ公式 apt リポジトリ（`ngrok-agent.s3.amazonaws.com`）を追加して導入（`curl` 必須）。`cloudflared` が無ければ GitHub Releases の最新バイナリ（`https://github.com/cloudflare/cloudflared/releases/latest/download/<asset>`）を一時ファイルへ取得し、`/usr/local/bin/cloudflared` に `0755` で配置して `--version` を表示（`curl` 必須。資産は `uname -m`: `x86_64`/`amd64` → `cloudflared-linux-amd64`、`aarch64`/`arm64` → `cloudflared-linux-arm64`、`armv7l`/`armhf` → `cloudflared-linux-arm`、`i386`/`i686` → `cloudflared-linux-386`。未対応アーキテクチャは失敗。既存ならスキップ）。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY かつ `TERM≠dumb` のとき apt update / ダウンロード中に、跳ねてくるっと回るうさぎを出し（`NO_COLOR` 時は無色、256 色端末では淡いピンク系）、非 TTY / `TERM=dumb` は1行メッセージ。unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` / `ngrok` / `cloudflared` を必須確認 |
+| `setup` | deps（ビルド依存 / `ngrok` / 欠落時は `cloudflared`）→ GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL（子工程は `PI_SKIP_NEXT_STEP=1`）→ `next-step-banner.sh`（`SETUP COMPLETE` / `make run`） |
 | `run` | server → Pi |
 | `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除。対話保存時は欠落重みの DL 確認。保存後に次ステップバナー（ask 同期時は `pi_models` 側） |
 | `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応。欠落時は Sci-Fi DL 確認。選択後に次ステップバナー（未 DL なら `make model`） |

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install build deps via apt when cmake / ngrok are missing.
+# Install build deps via apt when cmake / ngrok are missing, and cloudflared from GitHub releases.
 # On a TTY, a bunny hops and spins until apt reaches unpack/configure output.
 set -euo pipefail
 
@@ -460,9 +460,32 @@ if ! command -v ngrok >/dev/null 2>&1; then
   run_apt_install
 fi
 
+cloudflared_asset() {
+  case "$(uname -m)" in
+    x86_64|amd64) printf '%s\n' "cloudflared-linux-amd64" ;;
+    aarch64|arm64) printf '%s\n' "cloudflared-linux-arm64" ;;
+    armv7l|armhf) printf '%s\n' "cloudflared-linux-arm" ;;
+    i386|i686) printf '%s\n' "cloudflared-linux-386" ;;
+    *) die "unsupported architecture for cloudflared: $(uname -m)" ;;
+  esac
+}
+
+if ! command -v cloudflared >/dev/null 2>&1; then
+  log "Installing cloudflared..."
+  command -v curl >/dev/null 2>&1 || die "curl missing (needed to install cloudflared)"
+  resolve_sudo
+  cloudflared_tmp="$(mktemp)"
+  curl -fL -o "${cloudflared_tmp}" \
+    "https://github.com/cloudflare/cloudflared/releases/latest/download/$(cloudflared_asset)"
+  "${SUDO[@]}" install -m 0755 "${cloudflared_tmp}" /usr/local/bin/cloudflared
+  rm -f "${cloudflared_tmp}"
+  /usr/local/bin/cloudflared --version
+fi
+
 command -v node >/dev/null 2>&1 || die "node missing"
 command -v npm >/dev/null 2>&1 || die "npm missing"
 command -v hipconfig >/dev/null 2>&1 || die "hipconfig missing (install ROCm)"
 command -v amd-smi >/dev/null 2>&1 || die "amd-smi missing"
 command -v ngrok >/dev/null 2>&1 || die "ngrok missing"
+command -v cloudflared >/dev/null 2>&1 || die "cloudflared missing"
 log "deps OK"

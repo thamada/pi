@@ -4,6 +4,16 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-10 22:00:59
+
+- `design.md`: `install-deps.sh` / `deps` / `setup` に `cloudflared` 導入仕様を反映（欠落時のみ、GitHub Releases latest、`uname -m` による資産選択、一時ファイル経由で `/usr/local/bin/cloudflared` へ `0755` 配置、導入後 `--version`、既存ならスキップ、必須確認）
+
+## 2026-12-10 22:00:29
+
+- `scripts/install-deps.sh`: `cloudflared` 欠落時に GitHub Releases の最新 Linux バイナリを `/usr/local/bin/cloudflared` へ導入（`curl` 必須、`uname -m` で資産選択）
+- 導入後の必須確認に `cloudflared` を追加
+- `design.md` / README の `deps` 説明を同期
+
 ## 2026-12-10 02:04:16
 
 - `design.md`: `install-deps.sh` 構成表に `preview`（`make usagi`）と回転ポーズ（正面→横→後ろ→正面、dizzy）を明記

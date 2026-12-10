@@ -158,7 +158,7 @@ make stop-server && make start-server   # 新しい重みでサーバを再読�
 | コマンド | 説明 |
 | --- | --- |
 | `make help` | 設定の表示言語に応じたヘルプ（`en` / `ja`） |
-| `make deps` | 不足しているビルド依存 / ngrok を apt で導入（TTY 時は跳ねるうさぎ） |
+| `make deps` | 不足しているビルド依存 / ngrok を apt で導入し、cloudflared が無ければ GitHub Releases から導入（TTY 時は跳ねるうさぎ） |
 | `make usagi` | セットアップ時のうさぎアニメを再生（Ctrl+C で終了。apt は走らない） |
 | `make settings` | 設定 TUI（言語、モデル、host/port/ctx/ngl、テーマ） |
 | `make status` | 設定 / GPU / ピン / モデル / サーバの状態 |
