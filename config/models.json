@@ -9,6 +9,7 @@
       "file": "Qwen3.5-9B-Q4_K_M.gguf",
       "size_bytes": 5683282208,
       "context": 16384,
+      "max_context": 262144,
       "ngl": 99,
       "notes": "Fits ≤16GB VRAM comfortably."
     },
@@ -20,6 +21,7 @@
       "file": "gemma-4-E4B-it-Q4_K_M.gguf",
       "size_bytes": 4977171584,
       "context": 16384,
+      "max_context": 131072,
       "ngl": 99,
       "notes": "Google Gemma 4 E4B instruct. ~4.98GiB; fits ≤16GB VRAM comfortably."
     },
@@ -31,6 +33,7 @@
       "file": "Bonsai-8B-Q1_0.gguf",
       "size_bytes": 1158654496,
       "context": 16384,
+      "max_context": 65536,
       "ngl": 99,
       "notes": "PrismML 1-bit Qwen3-8B (~1.16GiB). Fits tiny VRAM. Q1_0 kernels required (may need PrismML llama.cpp fork if upstream lacks Q1_0)."
     },
@@ -47,6 +50,7 @@
       "hf_include": "UD-IQ1_S/*",
       "size_bytes": 22842469827,
       "context": 16384,
+      "max_context": 1048576,
       "ngl": 99,
       "notes": "Recommended for ≤16GB VRAM. ~9.8GiB weights + ~11.5GiB PLE table (lazy-load). Needs llama.cpp b12969+."
     },
@@ -58,6 +62,7 @@
       "file": "Qwen4-35B-A3B-IQ2_XS.gguf",
       "size_bytes": 25333579776,
       "context": 16384,
+      "max_context": 1048576,
       "ngl": 99,
       "notes": "Single-file lighter quant (~23.6GiB). Runs on ≤16GB VRAM with CPU+GPU offload. Needs llama.cpp b12969+."
     },
@@ -69,6 +74,7 @@
       "file": "Qwen4-35B-A3B-Q4_K_M.gguf",
       "size_bytes": 40056553472,
       "context": 16384,
+      "max_context": 1048576,
       "ngl": 99,
       "notes": "Higher quality (~37GiB). Prefer qwen4-35b-iq1_s on ≤16GB VRAM. Needs llama.cpp b12969+."
     }

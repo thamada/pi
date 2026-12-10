@@ -131,6 +131,7 @@ python3 scripts/pi_settings.py --reset
 変更は **`config/settings.local.json`**（git 管理外）に保存されます。  
 工場出荷時の既定は `config/settings.json`（git 管理）に置きます。  
 項目: 表示言語、既定モデル、host/port、ctx、ngl、Pi テーマ。  
+ctx の選択肢は 4096 から 262144（256K）まで。選択中モデル本来のコンテキスト長を超える値は選べず、保存時とサーバ起動時にもその上限以下へ合わせます。  
 `r` / `--reset` でローカルファイルを消し、工場出荷既定に戻します。  
 `make help` の表示言語もここで選んだ `en` / `ja` に従います。
 

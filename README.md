@@ -131,6 +131,7 @@ python3 scripts/pi_settings.py --reset
 Saves overrides to **`config/settings.local.json`** (gitignored).  
 Factory defaults stay in `config/settings.json` (tracked).  
 Fields: language, default model, host/port, ctx, ngl, Pi theme.  
+Context choices run from 4096 through 262144 (256K). Values above the selected model's native context length are not offered, and save / server start clamp to that limit.  
 `r` / `--reset` clears the local file and reapplies factory defaults.  
 `make help` follows the selected display language (`en` / `ja`).
 

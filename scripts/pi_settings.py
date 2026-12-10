@@ -32,6 +32,9 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import model_context  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parent.parent
 SETTINGS_PATH = Path(os.environ.get("PI_SETTINGS_PATH", ROOT / "config" / "settings.json"))
@@ -53,7 +56,7 @@ DEFAULTS: dict[str, Any] = {
     "pi_theme": "dark",
 }
 
-CTX_CHOICES = [4096, 8192, 16384, 32768, 65536]
+CTX_CHOICES = [4096, 8192, 16384, 32768, 65536, 131072, 262144]
 NGL_CHOICES = [0, 20, 40, 60, 80, 99]
 PORT_CHOICES = [8080, 8081, 9931, 11434]
 HOST_CHOICES = ["127.0.0.1", "0.0.0.0"]
@@ -262,6 +265,33 @@ def model_ids() -> list[str]:
     return list((catalog.get("models") or {}).keys())
 
 
+def ctx_choices_for(settings: dict[str, Any]) -> list[int]:
+    return model_context.allowed_ctx_choices(
+        CTX_CHOICES,
+        str(settings.get("default_model") or DEFAULTS["default_model"]),
+    )
+
+
+def clamp_settings_ctx(settings: dict[str, Any]) -> dict[str, Any]:
+    """Keep llama_ctx within the selected model's native context length."""
+    model_id = str(settings.get("default_model") or DEFAULTS["default_model"])
+    requested = settings.get("llama_ctx", DEFAULTS["llama_ctx"])
+    try:
+        requested_n = int(requested)
+    except (TypeError, ValueError):
+        requested_n = int(DEFAULTS["llama_ctx"])
+    clamped = model_context.clamp_ctx(requested_n, model_id)
+    allowed = ctx_choices_for(settings)
+    # Values chosen outside the TUI (for example --set) stay if they fit.
+    # Values above the native maximum snap down to the largest allowed choice
+    # that is still within the native maximum.
+    if clamped < requested_n and allowed:
+        settings["llama_ctx"] = model_context.clamp_to_choices(clamped, allowed)
+    else:
+        settings["llama_ctx"] = clamped
+    return settings
+
+
 def cycle(choices: list[Any], current: Any, delta: int) -> Any:
     if not choices:
         return current
@@ -283,7 +313,7 @@ def cycle(choices: list[Any], current: Any, delta: int) -> Any:
     return choices[(idx + delta) % len(choices)]
 
 
-def format_value(key: str, value: Any, locale: str) -> str:
+def format_value(key: str, value: Any, locale: str, settings: dict[str, Any] | None = None) -> str:
     if key == "locale":
         return t(locale, "locale_en" if value == "en" else "locale_ja") + f" · {value}"
     if key == "default_model":
@@ -291,6 +321,14 @@ def format_value(key: str, value: Any, locale: str) -> str:
         meta = (catalog.get("models") or {}).get(str(value), {})
         alias = meta.get("alias") or value
         return f"{value} · {alias}"
+    if key == "llama_ctx":
+        model_id = None
+        if settings is not None:
+            model_id = str(settings.get("default_model") or DEFAULTS["default_model"])
+        native = model_context.native_max_context(model_id) if model_id else None
+        if native:
+            return f"{value} · max {native}"
+        return str(value)
     return str(value)
 
 
@@ -314,6 +352,8 @@ def apply_settings(
     Does not modify git-tracked config/models.json; runtime selection goes to
     .run/model.env via pi_models.py.
     """
+    clamp_settings_ctx(settings)
+
     if persist_local:
         overrides = local_overrides(settings)
         if overrides:
@@ -322,6 +362,25 @@ def apply_settings(
             clear_local_settings()
     else:
         clear_local_settings()
+
+    # Write runtime overrides before model sync. lib.sh sources this file and
+    # would otherwise rewrite Pi contextWindow from the previous LLAMA_CTX.
+    run_dir = ROOT / ".run"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    overrides = run_dir / "settings.env"
+    overrides.write_text(
+        "\n".join(
+            [
+                f"LLAMA_HOST={settings.get('llama_host')}",
+                f"LLAMA_PORT={settings.get('llama_port')}",
+                f"LLAMA_CTX={settings.get('llama_ctx')}",
+                f"LLAMA_NGL={settings.get('llama_ngl')}",
+                f"PI_LOCALE={settings.get('locale')}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
 
     model_synced_ask = False
     model_id = settings.get("default_model")
@@ -359,23 +418,6 @@ def apply_settings(
         home_settings["theme"] = theme
         save_json(home_pi, home_settings)
 
-    # Runtime overrides for server scripts
-    run_dir = ROOT / ".run"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    overrides = run_dir / "settings.env"
-    overrides.write_text(
-        "\n".join(
-            [
-                f"LLAMA_HOST={settings.get('llama_host')}",
-                f"LLAMA_PORT={settings.get('llama_port')}",
-                f"LLAMA_CTX={settings.get('llama_ctx')}",
-                f"LLAMA_NGL={settings.get('llama_ngl')}",
-                f"PI_LOCALE={settings.get('locale')}",
-            ]
-        )
-        + "\n",
-        encoding="utf-8",
-    )
     return model_synced_ask
 
 
@@ -395,12 +437,17 @@ def adjust_field(settings: dict[str, Any], key: str, delta: int) -> None:
         settings[key] = cycle(LOCALE_CHOICES, settings.get(key, "en"), delta)
     elif key == "default_model":
         settings[key] = cycle(model_ids() or [settings.get(key)], settings.get(key), delta)
+        clamp_settings_ctx(settings)
     elif key == "llama_host":
         settings[key] = cycle(HOST_CHOICES, settings.get(key, "127.0.0.1"), delta)
     elif key == "llama_port":
         settings[key] = int(cycle(PORT_CHOICES, int(settings.get(key, 9931)), delta))
     elif key == "llama_ctx":
-        settings[key] = int(cycle(CTX_CHOICES, int(settings.get(key, 16384)), delta))
+        choices = ctx_choices_for(settings) or CTX_CHOICES
+        current = int(settings.get(key, 16384))
+        if current not in choices:
+            current = model_context.clamp_to_choices(current, choices)
+        settings[key] = int(cycle(choices, current, delta))
     elif key == "llama_ngl":
         settings[key] = int(cycle(NGL_CHOICES, int(settings.get(key, 99)), delta))
     elif key == "pi_theme":
@@ -414,7 +461,7 @@ def _label_column_width(locale: str) -> int:
 
 
 def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
-    draft = deepcopy(settings)
+    draft = clamp_settings_ctx(deepcopy(settings))
     idx = 0
     status_msg = ""
 
@@ -499,7 +546,7 @@ def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
                 if row >= height - 4:
                     break
                 label = t(locale, key)
-                value = format_value(key, draft.get(key), locale)
+                value = format_value(key, draft.get(key), locale, draft)
                 selected = i == idx
                 marker = ">" if selected else " "
                 label_col = pad_disp(label, label_w, fill=" ")
@@ -560,7 +607,7 @@ def run_tui(settings: dict[str, Any]) -> dict[str, Any] | None:
             elif key in (curses.KEY_RIGHT, ord("l")):
                 adjust_field(draft, FIELD_ORDER[idx], 1)
             elif key in (ord("r"), ord("R")):
-                draft = factory_defaults()
+                draft = clamp_settings_ctx(factory_defaults())
                 idx = 0
                 status_msg = t(str(draft.get("locale", "en")), "reset")
             elif key in (curses.KEY_ENTER, 10, 13, ord("s")):
@@ -576,7 +623,7 @@ def print_settings(settings: dict[str, Any]) -> None:
     print(f"factory file: {SETTINGS_PATH}")
     print(f"local file:   {LOCAL_SETTINGS_PATH}" + (" (present)" if LOCAL_SETTINGS_PATH.is_file() else " (absent)"))
     for key in FIELD_ORDER:
-        print(f"  {t(locale, key)}: {format_value(key, settings.get(key), locale)}")
+        print(f"  {t(locale, key)}: {format_value(key, settings.get(key), locale, settings)}")
 
 
 def parse_set_args(pairs: list[str]) -> dict[str, Any]:
@@ -631,6 +678,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.set:
         settings.update(parse_set_args(args.set))
+        clamp_settings_ctx(settings)
         apply_settings(settings, persist_local=True)
         locale = str(settings.get("locale", "en"))
         print("[pi-settings]", t(locale, "saved"))
@@ -655,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[pi-settings]", t(str(settings.get("locale", "en")), "cancelled"))
         return 130
 
+    clamp_settings_ctx(result)
     # Interactive TUI save: ask to download missing weights. Other entry points keep --no-download.
     model_ask = apply_settings(result, persist_local=True, download_mode="ask")
     locale = str(result.get("locale", "en"))

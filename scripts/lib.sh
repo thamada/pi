@@ -112,6 +112,15 @@ PY
   MODEL_HF_INCLUDE="${MODEL_HF_INCLUDE:-}"
   LLAMA_CTX="${LLAMA_CTX:-${MODEL_CTX}}"
   LLAMA_NGL="${LLAMA_NGL:-${MODEL_NGL}}"
+  # Keep -c within the selected model's native context length.
+  local requested_ctx="${LLAMA_CTX}"
+  LLAMA_CTX="$(python3 "${ROOT_DIR}/scripts/model_context.py" clamp \
+    --ctx "${requested_ctx}" \
+    --model-id "${MODEL_ID}" \
+    --model-path "${MODEL_PATH}")"
+  if [[ "${LLAMA_CTX}" != "${requested_ctx}" ]]; then
+    log "Clamped context ${requested_ctx} -> ${LLAMA_CTX} (native maximum for ${MODEL_ID})"
+  fi
   export MODEL_ID MODEL_ALIAS MODEL_NAME MODEL_REPO MODEL_FILE MODEL_FILES MODEL_HF_INCLUDE
   export MODEL_PATH MODEL_NOTES MODEL_DIR LLAMA_CTX LLAMA_NGL
 }

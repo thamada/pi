@@ -23,6 +23,7 @@
 | `scripts/next-step-banner.sh` | 完了後の次コマンド案内バナー（`TITLE` / `STATUS` / `NEXT_CMD`）。locale 連動（local → factory）、CJK 桁揃え。TTY+色可時はネオン枠、`NO_COLOR` / 非 TTY は素テキスト |
 | `scripts/setup-banner.sh` | 互換ラッパ。`next-step-banner.sh "SETUP COMPLETE" … "make run"` を呼ぶ |
 | `scripts/pi_settings.py` | 設定 TUI / `--show` / `--set` / `--reset`。対話保存時は欠落重みの DL 確認（ask）。保存後に次ステップバナー |
+| `scripts/model_context.py` | GGUF の `<arch>.context_length`、無ければカタログ `max_context` からモデル本来のコンテキスト長を求め、要求値をその上限以下に切り詰める |
 | `scripts/pi_models.py` | モデル選択 TUI / 非対話選択（既定はローカルのみ。`--update-catalog` で工場出荷更新可）。欠落時は Sci-Fi DL 確認枠。選択後に次ステップバナー |
 | `scripts/make-help.sh` | locale 連動の `make help`（local → factory） |
 | `Makefile` | セットアップ・起動・モデル切替・設定の入口 |
@@ -47,6 +48,7 @@ flowchart LR
     RunPi["run-pi.sh"]
     SettingsTUI["pi_settings.py"]
     ModelsTUI["pi_models.py"]
+    CtxLimit["model_context.py<br/>本来のコンテキスト上限"]
   end
 
   subgraph Runtime["実行時"]
@@ -58,6 +60,8 @@ flowchart LR
 
   Make --> Deps & SettingsTUI & ModelsTUI & Detect & Build & Banner & Start & RunPi
   SettingsTUI & ModelsTUI --> Banner
+  SettingsTUI --> CtxLimit
+  Lib --> CtxLimit
   SettingsTUI & ModelsTUI & Start & RunPi --> Lib
   Detect --> Build
   Build --> Server
@@ -156,7 +160,7 @@ sequenceDiagram
 | `default_model` | `qwen3.5-9b` | カタログ ID。実行時は `.run/model.env` / `.pi/agent` へ反映（`models.json` は変更しない） |
 | `llama_host` | `127.0.0.1` | サーバ bind / 接続先 |
 | `llama_port` | `9931` | サーバ port |
-| `llama_ctx` | `16384` | `-c`（コンテキスト長） |
+| `llama_ctx` | `16384` | `-c`（コンテキスト長）。TUI の選択肢は `4096` / `8192` / `16384` / `32768` / `65536` / `131072` / `262144`（256K）。表示は `値 · max 本来の上限`。選択中モデルの本来の上限を超える値は出さず、保存時も上限以下へ切り詰める |
 | `llama_ngl` | `99` | `-ngl`（GPU レイヤ数） |
 | `pi_theme` | `dark` | Pi の theme（`.pi/agent/settings.json` へ反映） |
 
@@ -169,13 +173,17 @@ sequenceDiagram
    - モデル同期は `download_mode` で制御: 対話 TUI 保存は `ask`（欠落時に `pi_models` の DL 確認）、`--set` / `--apply` / `--reset` は `no`（`--no-download`）
    - `models.json` は触らない。ask 時は次ステップバナーを `pi_models` 側に任せ、settings 側は出さない
    - Pi の theme を `.pi/agent/settings.json`（および `~/.pi/agent/settings.json` があれば）へ反映
-   - `.run/settings.env` に `LLAMA_HOST` / `PORT` / `CTX` / `NGL` / `PI_LOCALE` を書き出し
+   - `.run/settings.env` に `LLAMA_HOST` / `PORT` / `CTX` / `NGL` / `PI_LOCALE` を書き出す。モデル同期より先に書き、Pi の `contextWindow` が直前の `LLAMA_CTX` のまま残らないようにする
 4. 非対話: `--show` / `--set key=value` / `--reset`（ローカル削除 + 工場出荷適用）
 5. `scripts/lib.sh` は起動時に `.run/settings.env` があれば source し、`LLAMA_BASE_URL` を `host:port` から再構成する
+6. コンテキスト長の上限は `scripts/model_context.py` が決める。GGUF メタデータ（`<arch>.context_length`）を優先し、重みが無いときは `config/models.json` の `max_context` を使う。分割 GGUF は先頭シャードを読む。カタログの `context` は起動既定であり上限ではない。上限が取れない場合は工場出荷既定 `16384` を超える値へ上げない
+7. TUI は選択肢のうち、本来の上限かつ設定上限 `262144` 以下のものだけを出す。Qwen4 の本来の上限は `1048576` だが、設定で選べる最大は `262144`。TUI でモデルを切り替えたとき、および `--set` / 保存時に、上限を超える `llama_ctx` は上限以下で最も大きい選択肢へ合わせる。上限内の `--set` 値はそのまま残す
+8. `lib.sh` のモデル解決でも `LLAMA_CTX` を本来の上限で切り詰め、モデル切替後や環境変数経由の値も `-c` と Pi の `contextWindow` に反映する前に抑える。切り詰めたときは `Clamped context <要求値> -> <適用値> (native maximum for <モデルID>)` を出す。起動時の切り詰めは選択肢への丸めをせず、上限そのものまで許可する
 
 ### 設定 TUI 見た目
 
 - 二重線フレーム + `◆ PI / LLAMA · SYSTEM CONFIG` ヘッダ、ドットリーダー、値は `⟨ … ⟩`
+- コンテキスト長は `⟨ 値 · max 本来の上限 ⟩` と表示する
 - ラベル列は **CJK 表示幅**（全角=2）でパディングし、日英どちらでも `⟨` 列を揃える
 - 配色（curses）:
 
@@ -191,14 +199,20 @@ sequenceDiagram
 
 カタログ: `config/models.json`（`default` は工場出荷既定。通常は変更しない）
 
+| フィールド | 意味 |
+| --- | --- |
+| `context` | 起動時の既定コンテキスト長。上限ではない |
+| `max_context` | モデル本来のコンテキスト長。重みが無いときの上限フォールバック |
+| `ngl` | 既定の GPU レイヤ数 |
+
 | ID | ファイル | 備考 |
 | --- | --- | --- |
-| `qwen3.5-9b`（default） | `Qwen3.5-9B-Q4_K_M.gguf` | ≤16GB VRAM 向け |
-| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M.gguf` | Gemma 4 E4B instruct（約4.98GiB）。≤16GB VRAM 向け |
-| `bonsai-8b` | `Bonsai-8B-Q1_0.gguf` | PrismML 1-bit（約1.16GiB）。Q1_0 カーネルが必要 |
-| `qwen4-35b-iq1_s` | Unsloth `UD-IQ1_S` 分割2本 | ≤16GB VRAM 推奨。重み約9.8GiB + PLE lazy-load |
-| `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS.gguf` | 単一ファイル軽量 quant（~23.6GiB） |
-| `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M.gguf` | 高品質（~37GiB）。16GB では非推奨寄り |
+| `qwen3.5-9b`（default） | `Qwen3.5-9B-Q4_K_M.gguf` | ≤16GB VRAM 向け。本来の上限 `max_context` は 262144 |
+| `gemma4-e4b` | `gemma-4-E4B-it-Q4_K_M.gguf` | Gemma 4 E4B instruct（約4.98GiB）。≤16GB VRAM 向け。本来の上限は 131072 |
+| `bonsai-8b` | `Bonsai-8B-Q1_0.gguf` | PrismML 1-bit（約1.16GiB）。Q1_0 カーネルが必要。本来の上限は 65536 |
+| `qwen4-35b-iq1_s` | Unsloth `UD-IQ1_S` 分割2本 | ≤16GB VRAM 推奨。重み約9.8GiB + PLE lazy-load。本来の上限は 1048576 |
+| `qwen4-35b-iq2_xs` | `Qwen4-35B-A3B-IQ2_XS.gguf` | 単一ファイル軽量 quant（~23.6GiB）。本来の上限は 1048576 |
+| `qwen4-35b` | `Qwen4-35B-A3B-Q4_K_M.gguf` | 高品質（~37GiB）。16GB では非推奨寄り。本来の上限は 1048576 |
 
 切替（いずれも git 管理外）:
 
@@ -224,7 +238,7 @@ sequenceDiagram
 | 項目 | 既定 | 上書き経路 |
 | --- | --- | --- |
 | Host / Port | `127.0.0.1:9931` | settings（local 優先）→ `.run/settings.env` / 環境変数 |
-| `-ngl` / `-c` | カタログの `ngl` / `context` | settings / `.run/settings.env` / 環境変数が優先 |
+| `-ngl` / `-c` | カタログの `ngl` / `context` | settings / `.run/settings.env` / 環境変数が優先。`-c` はモデル本来の上限（GGUF または `max_context`）を超えない。Pi の `contextWindow` も切り詰め後の値 |
 | `-a` | カタログの `alias`（Pi model id と一致） | `make models` / settings 経由の選択 |
 | その他 | `--jinja` | — |
 
@@ -236,7 +250,7 @@ sequenceDiagram
 | `deps` | `scripts/install-deps.sh`。`cmake` が無ければ apt で `cmake` / `build-essential` / `nodejs` / `npm` / `pkg-config` を導入。`ngrok` が無ければ公式 apt リポジトリ（`ngrok-agent.s3.amazonaws.com`）を追加して導入（`curl` 必須）。`cloudflared` が無ければ GitHub Releases の最新バイナリ（`https://github.com/cloudflare/cloudflared/releases/latest/download/<asset>`）を一時ファイルへ取得し、`/usr/local/bin/cloudflared` に `0755` で配置して `--version` を表示（`curl` 必須。資産は `uname -m`: `x86_64`/`amd64` → `cloudflared-linux-amd64`、`aarch64`/`arm64` → `cloudflared-linux-arm64`、`armv7l`/`armhf` → `cloudflared-linux-arm`、`i386`/`i686` → `cloudflared-linux-386`。未対応アーキテクチャは失敗。既存ならスキップ）。root なら直接、非 root なら `sudo`（どちらも無ければ失敗）。TTY かつ `TERM≠dumb` のとき apt update / ダウンロード中に、跳ねてくるっと回るうさぎを出し（`NO_COLOR` 時は無色、256 色端末では淡いピンク系）、非 TTY / `TERM=dumb` は1行メッセージ。unpack/configure 以降は apt 出力を表示。失敗時は抑制していた行をダンプ。導入後に `node` / `npm` / `hipconfig` / `amd-smi` / `ngrok` / `cloudflared` を必須確認 |
 | `setup` | deps（ビルド依存 / `ngrok` / 欠落時は `cloudflared`）→ GPU → pinned build → Pi → カタログ `default` をローカル選択＋DL（子工程は `PI_SKIP_NEXT_STEP=1`）→ `next-step-banner.sh`（`SETUP COMPLETE` / `make run`） |
 | `run` | server → Pi |
-| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。`r` / `--reset` でローカル削除。対話保存時は欠落重みの DL 確認。保存後に次ステップバナー（ask 同期時は `pi_models` 側） |
+| `settings` | 設定 TUI（`pi_settings.py`）。結果は `settings.local.json`。ctx は 4096〜262144 で、選択中モデル本来の上限を超えない。`r` / `--reset` でローカル削除。対話保存時は欠落重みの DL 確認。保存後に次ステップバナー（ask 同期時は `pi_models` 側） |
 | `models` / `models MODEL=` | TUI 選択 / 非対話選択（`pi_models.py`）。ローカルのみ。↑↓←→対応。欠落時は Sci-Fi DL 確認。選択後に次ステップバナー（未 DL なら `make model`） |
 | `model` | 選択中モデルの重み DL（`download-model.sh`）。完了後に次ステップバナー |
 | `help` | local → factory の locale に応じた日英ヘルプ（`make-help.sh`） |
@@ -248,5 +262,5 @@ sequenceDiagram
 
 | 種別 | パス |
 | --- | --- |
-| 管理する | `README.md` / `README_ja.md` / `Makefile` / `scripts/`（`pi_settings.py` / `make-help.sh` 含む） / `config/`（`models.json` / `settings.json` / `versions.env`） / `doc/` |
+| 管理する | `README.md` / `README_ja.md` / `Makefile` / `scripts/`（`pi_settings.py` / `model_context.py` / `make-help.sh` 含む） / `config/`（`models.json` / `settings.json` / `versions.env`） / `doc/` |
 | 除外する | `bin/` / `vendor/` / `models/` / `.run/` / `config/settings.local.json` / `__pycache__/` / `*.py[cod]` / `*.log` / `.pi/agent/{bin,sessions,auth.json,models-store.json,models.json,settings.json}` |

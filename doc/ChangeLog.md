@@ -4,6 +4,17 @@
 >   本ドキュメントは変更履歴です。日付はdateコマンドで確認して2026-01-23 12:34:55のように年-月-日 時:分:秒のようにします。
 >   最も最新のものから順に並べて記入します。
 
+## 2026-12-10 22:16:34
+
+- `design.md`: コンテキスト長 256K 拡張とモデル本来の上限による切り詰めを現行仕様として反映（選択肢、TUI 表示、`max_context`、GGUF 優先、設定上限、起動時切り詰め、`contextWindow`、構成図）
+
+## 2026-12-10 22:12:33
+
+- `make settings` のコンテキスト長選択肢を 131072 / 262144（256K）まで拡張
+- 選択中モデル本来のコンテキスト長を超えないよう、TUI・`--set`・保存時・`lib.sh` のモデル解決で切り詰め
+- 本来の上限は GGUF の `<arch>.context_length` を優先し、重みが無いときは `config/models.json` の `max_context` を使用
+- `scripts/model_context.py` を追加。`design.md` / README を同期
+
 ## 2026-12-10 22:00:59
 
 - `design.md`: `install-deps.sh` / `deps` / `setup` に `cloudflared` 導入仕様を反映（欠落時のみ、GitHub Releases latest、`uname -m` による資産選択、一時ファイル経由で `/usr/local/bin/cloudflared` へ `0755` 配置、導入後 `--version`、既存ならスキップ、必須確認）
